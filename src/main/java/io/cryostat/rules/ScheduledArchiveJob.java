@@ -25,6 +25,7 @@ import io.cryostat.recordings.ActiveRecording;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.rules.RuleService.PermanentFailureException;
+import io.cryostat.storage.StorageConfiguration;
 import io.cryostat.targets.Target;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -69,10 +70,8 @@ class ScheduledArchiveJob implements Job {
     @Inject RecordingHelper recordingHelper;
     @Inject RuleService ruleService;
     @Inject ActivationLock activationLock;
+    @Inject StorageConfiguration storageConfig;
     @Inject Logger logger;
-
-    @ConfigProperty(name = ConfigProperties.AWS_BUCKET_NAME_ARCHIVES)
-    String archiveBucket;
 
     @ConfigProperty(name = ConfigProperties.CONNECTIONS_FAILED_TIMEOUT)
     Duration connectionFailedTimeout;
