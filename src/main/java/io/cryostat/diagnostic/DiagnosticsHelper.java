@@ -144,9 +144,6 @@ public class DiagnosticsHelper {
     @Inject StorageBuckets buckets;
 
     private ExecutorService uploadExecutor;
-    private String heapDumpBucket;
-    private String threadDumpBucket;
-    private String unifiedLogBucket;
 
     void onStart(@Observes StartupEvent evt) {
         uploadExecutor = Executors.newVirtualThreadPerTaskExecutor();
@@ -271,10 +268,15 @@ public class DiagnosticsHelper {
     public List<S3Object> listHeapDumpObjects(String jvmId) {
         String heapDumpBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.HEAP_DUMPS);
-        var builder = ListObjectsV2Request.builder().bucket(heapDumpBucket);
+        String heapDumpDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.HEAP_DUMPS)
+                        .directoryName();
+        String prefix = heapDumpDir + "/";
         if (StringUtils.isNotBlank(jvmId)) {
-            builder = builder.prefix(jvmId + "/");
+            prefix += jvmId;
         }
+        var builder = ListObjectsV2Request.builder().bucket(heapDumpBucket).prefix(prefix);
         return listObjectsWithPagination(builder.build());
     }
 
@@ -382,10 +384,15 @@ public class DiagnosticsHelper {
     public List<S3Object> listThreadDumpObjects(String jvmId) {
         String threadDumpBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.THREAD_DUMPS);
-        var builder = ListObjectsV2Request.builder().bucket(threadDumpBucket);
+        String threadDumpDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.THREAD_DUMPS)
+                        .directoryName();
+        String prefix = threadDumpDir + "/";
         if (StringUtils.isNotBlank(jvmId)) {
-            builder = builder.prefix(jvmId + "/");
+            prefix += jvmId;
         }
+        var builder = ListObjectsV2Request.builder().bucket(threadDumpBucket).prefix(prefix);
         return listObjectsWithPagination(builder.build());
     }
 
@@ -438,7 +445,7 @@ public class DiagnosticsHelper {
         InputStream stream = streamOpt.get();
         String uuid = UUID.randomUUID().toString();
         String filename = generateFileName(target.jvmId, uuid, ".log");
-        String key = storageKey(target.jvmId, filename);
+        String key = unifiedLogStorageKey(target.jvmId, filename);
         String unifiedLogBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.UNIFIED_LOGS);
         log.tracev("Putting log into storage with key: {0}", key);
@@ -505,10 +512,15 @@ public class DiagnosticsHelper {
     public List<S3Object> listUnifiedLogObjects(String jvmId) {
         String unifiedLogBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.UNIFIED_LOGS);
-        var builder = ListObjectsV2Request.builder().bucket(unifiedLogBucket);
+        String unifiedLogDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.UNIFIED_LOGS)
+                        .directoryName();
+        String prefix = unifiedLogDir + "/";
         if (StringUtils.isNotBlank(jvmId)) {
-            builder = builder.prefix(jvmId + "/");
+            prefix += jvmId;
         }
+        var builder = ListObjectsV2Request.builder().bucket(unifiedLogBucket).prefix(prefix);
         return listObjectsWithPagination(builder.build());
     }
 
@@ -597,9 +609,9 @@ public class DiagnosticsHelper {
 
     private io.cryostat.diagnostic.Diagnostics.UnifiedLog convertUnifiedLog(S3Object object)
             throws Exception {
-        String[] parts = object.key().split("/", 2);
-        String jvmId = parts[0];
-        String filename = parts[1];
+        String[] parts = object.key().split("/");
+        String jvmId = parts[1];
+        String filename = parts[2];
         Optional<Metadata> metadata = getUnifiedLogMetadata(storageKey(jvmId, filename));
         return new io.cryostat.diagnostic.Diagnostics.UnifiedLog(
                 jvmId,
@@ -641,9 +653,9 @@ public class DiagnosticsHelper {
     }
 
     private HeapDump convertHeapDump(S3Object object) throws Exception {
-        String[] parts = object.key().split("/", 2);
-        String jvmId = parts[0];
-        String uuid = parts[1];
+        String[] parts = object.key().split("/");
+        String jvmId = parts[1];
+        String uuid = parts[2];
         Optional<Metadata> metadata = getHeapDumpMetadata(storageKey(jvmId, uuid));
         return new HeapDump(
                 jvmId,
@@ -655,9 +667,9 @@ public class DiagnosticsHelper {
     }
 
     private ThreadDump convertThreadDump(S3Object object) throws Exception {
-        String[] parts = object.key().split("/", 2);
-        String jvmId = parts[0];
-        String uuid = parts[1];
+        String[] parts = object.key().split("/");
+        String jvmId = parts[1];
+        String uuid = parts[2];
         Optional<Metadata> metadata = getThreadDumpMetadata(storageKey(jvmId, uuid));
         return new ThreadDump(
                 jvmId,
@@ -673,11 +685,12 @@ public class DiagnosticsHelper {
         String threadDumpBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.THREAD_DUMPS);
         log.tracev(
-                "Putting Thread dump into storage with key: {0}", storageKey(target.jvmId, uuid));
+                "Putting Thread dump into storage with key: {0}",
+                threadDumpStorageKey(target.jvmId, uuid));
         var req =
                 PutObjectRequest.builder()
                         .bucket(threadDumpBucket)
-                        .key(storageKey(target.jvmId, uuid))
+                        .key(threadDumpStorageKey(target.jvmId, uuid))
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
                         .contentDisposition(
                                 String.format(
@@ -729,11 +742,13 @@ public class DiagnosticsHelper {
             }
             String heapDumpBucket =
                     storageConfig.getBucketName(ConfigProperties.StorageResourceType.HEAP_DUMPS);
-            log.tracev("Putting Heap dump into storage with key: {0}", storageKey(jvmId, filename));
+            log.tracev(
+                    "Putting Heap dump into storage with key: {0}",
+                    heapDumpStorageKey(jvmId, filename));
             var req =
                     PutObjectRequest.builder()
                             .bucket(heapDumpBucket)
-                            .key(storageKey(jvmId, filename))
+                            .key(heapDumpStorageKey(jvmId, filename))
                             .contentType(MediaType.APPLICATION_OCTET_STREAM)
                             .contentDisposition(
                                     String.format("attachment; filename=\"%s\"", filename));
@@ -834,6 +849,30 @@ public class DiagnosticsHelper {
         return storageKey(pair.getKey(), pair.getValue());
     }
 
+    private String heapDumpStorageKey(String jvmId, String uuid) {
+        String dir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.HEAP_DUMPS)
+                        .directoryName();
+        return (dir + "/" + storageKey(jvmId, uuid)).strip();
+    }
+
+    private String threadDumpStorageKey(String jvmId, String uuid) {
+        String dir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.THREAD_DUMPS)
+                        .directoryName();
+        return (dir + "/" + storageKey(jvmId, uuid)).strip();
+    }
+
+    private String unifiedLogStorageKey(String jvmId, String uuid) {
+        String dir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.UNIFIED_LOGS)
+                        .directoryName();
+        return (dir + "/" + storageKey(jvmId, uuid)).strip();
+    }
+
     public InputStream getThreadDumpStream(String jvmId, String threadDumpID) {
         return getThreadDumpStream(encodedKey(jvmId, threadDumpID));
     }
@@ -875,42 +914,58 @@ public class DiagnosticsHelper {
     public List<S3Object> listThreadDumps(Target target) {
         String threadDumpBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.THREAD_DUMPS);
+        String threadDumpDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.THREAD_DUMPS)
+                        .directoryName();
         ListObjectsV2Request.Builder builder =
                 ListObjectsV2Request.builder().bucket(threadDumpBucket);
+        String prefix = threadDumpDir + "/";
         if (target != null) {
             String jvmId = target.jvmId;
             if (StringUtils.isNotBlank(jvmId)) {
-                builder = builder.prefix(jvmId + "/");
+                prefix += jvmId;
             }
         }
+        builder = builder.prefix(prefix);
         return listObjectsWithPagination(builder.build());
     }
 
     public List<S3Object> listHeapDumps(Target target) {
+        String heapDumpBucket =
+                storageConfig.getBucketName(ConfigProperties.StorageResourceType.HEAP_DUMPS);
+        String heapDumpDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.HEAP_DUMPS)
+                        .directoryName();
         var builder = ListObjectsV2Request.builder().bucket(heapDumpBucket);
+        String prefix = heapDumpDir + "/";
         if (target != null) {
             String jvmId = target.jvmId;
             if (StringUtils.isNotBlank(jvmId)) {
-                builder = builder.prefix(jvmId + "/");
+                prefix += jvmId;
             }
         }
+        builder = builder.prefix(prefix);
         return listObjectsWithPagination(builder.build());
     }
 
     public Optional<Metadata> getThreadDumpMetadata(String storageKey) {
-        return getObjectMetadata(storageKey, threadDumpBucket);
+        return getObjectMetadata(storageKey, ConfigProperties.StorageResourceType.THREAD_DUMPS);
     }
 
     public Optional<Metadata> getHeapDumpMetadata(String storageKey) {
-        return getObjectMetadata(storageKey, heapDumpBucket);
+        return getObjectMetadata(storageKey, ConfigProperties.StorageResourceType.HEAP_DUMPS);
     }
 
     public Optional<Metadata> getUnifiedLogMetadata(String storageKey) {
-        return getObjectMetadata(storageKey, unifiedLogBucket);
+        return getObjectMetadata(storageKey, ConfigProperties.StorageResourceType.UNIFIED_LOGS);
     }
 
     // Labels Handling
-    public Optional<Metadata> getObjectMetadata(String storageKey, String storageBucket) {
+    public Optional<Metadata> getObjectMetadata(
+            String storageKey, ConfigProperties.StorageResourceType resourceType) {
+        String storageBucket = storageConfig.getBucketName(resourceType);
         try {
             switch (storageMode()) {
                 case TAGGING:
@@ -939,14 +994,15 @@ public class DiagnosticsHelper {
                     // later using computeIfAbsent, wrap it in a copy constructor.
                     return Optional.of(new Metadata(new HashMap<>(resp.metadata())));
                 case BUCKET:
-                    if (storageBucket.equals(threadDumpBucket)) {
+                    if (resourceType == ConfigProperties.StorageResourceType.THREAD_DUMPS) {
                         return threadDumpsMetadataService.get().read(storageKey);
-                    } else if (storageBucket.equals(unifiedLogBucket)) {
+                    } else if (resourceType == ConfigProperties.StorageResourceType.UNIFIED_LOGS) {
                         return unifiedLogsMetadataService.get().read(storageKey);
-                    } else if (storageBucket.equals(heapDumpBucket)) {
+                    } else if (resourceType == ConfigProperties.StorageResourceType.HEAP_DUMPS) {
                         return heapDumpsMetadataService.get().read(storageKey);
                     }
-                    throw new IllegalArgumentException("Unknown bucket: " + storageBucket);
+                    throw new IllegalArgumentException(
+                            "Unsupported resource type: " + resourceType);
                 default:
                     throw new IllegalStateException();
             }
@@ -1011,7 +1067,8 @@ public class DiagnosticsHelper {
     }
 
     public HeadObjectResponse assertObjectExists(
-            String jvmId, String filename, String storageBucket) {
+            String jvmId, String filename, ConfigProperties.StorageResourceType resourceType) {
+        String storageBucket = storageConfig.getBucketName(resourceType);
         var key = storageKey(jvmId, filename);
         var resp =
                 storage.headObject(
@@ -1025,8 +1082,12 @@ public class DiagnosticsHelper {
     }
 
     public Metadata updateMetadata(
-            String jvmId, String identifier, Map<String, String> metadata, String storageBucket)
+            String jvmId,
+            String identifier,
+            Map<String, String> metadata,
+            ConfigProperties.StorageResourceType resourceType)
             throws IOException {
+        String storageBucket = storageConfig.getBucketName(resourceType);
         String key = storageKey(jvmId, identifier);
 
         Metadata updatedMetadata = new Metadata(metadata);
@@ -1049,12 +1110,15 @@ public class DiagnosticsHelper {
                                 ConfigProperties.STORAGE_METADATA_STORAGE_MODE,
                                 metadataStorageMode));
             case BUCKET:
-                if (storageBucket.equals(threadDumpBucket)) {
+                if (resourceType == ConfigProperties.StorageResourceType.THREAD_DUMPS) {
                     threadDumpsMetadataService.get().update(jvmId, identifier, updatedMetadata);
-                } else if (storageBucket.equals(unifiedLogBucket)) {
+                } else if (resourceType == ConfigProperties.StorageResourceType.UNIFIED_LOGS) {
                     unifiedLogsMetadataService.get().update(jvmId, identifier, updatedMetadata);
-                } else {
+                } else if (resourceType == ConfigProperties.StorageResourceType.HEAP_DUMPS) {
                     heapDumpsMetadataService.get().update(jvmId, identifier, updatedMetadata);
+                } else {
+                    throw new IllegalArgumentException(
+                            "Unsupported resource type: " + resourceType);
                 }
                 break;
             default:
@@ -1066,8 +1130,15 @@ public class DiagnosticsHelper {
 
     public ThreadDump updateThreadDumpMetadata(
             String jvmId, String threadDumpId, Map<String, String> metadata) throws IOException {
-        var response = assertObjectExists(jvmId, threadDumpId, threadDumpBucket);
-        Metadata updatedMetadata = updateMetadata(jvmId, threadDumpId, metadata, threadDumpBucket);
+        var response =
+                assertObjectExists(
+                        jvmId, threadDumpId, ConfigProperties.StorageResourceType.THREAD_DUMPS);
+        Metadata updatedMetadata =
+                updateMetadata(
+                        jvmId,
+                        threadDumpId,
+                        metadata,
+                        ConfigProperties.StorageResourceType.THREAD_DUMPS);
 
         long size = response.contentLength();
         long lastModified = response.lastModified().getEpochSecond();
@@ -1094,8 +1165,11 @@ public class DiagnosticsHelper {
 
     public UnifiedLog updateUnifiedLogMetadata(
             String jvmId, String logId, Map<String, String> metadata) throws IOException {
-        var response = assertObjectExists(jvmId, logId, unifiedLogBucket);
-        Metadata updatedMetadata = updateMetadata(jvmId, logId, metadata, unifiedLogBucket);
+        var response =
+                assertObjectExists(jvmId, logId, ConfigProperties.StorageResourceType.UNIFIED_LOGS);
+        Metadata updatedMetadata =
+                updateMetadata(
+                        jvmId, logId, metadata, ConfigProperties.StorageResourceType.UNIFIED_LOGS);
 
         long size = response.contentLength();
         long lastModified = response.lastModified().getEpochSecond();
@@ -1122,8 +1196,15 @@ public class DiagnosticsHelper {
 
     public HeapDump updateHeapDumpMetadata(
             String jvmId, String heapDumpId, Map<String, String> metadata) throws IOException {
-        var response = assertObjectExists(jvmId, heapDumpId, heapDumpBucket);
-        Metadata updatedMetadata = updateMetadata(jvmId, heapDumpId, metadata, heapDumpBucket);
+        var response =
+                assertObjectExists(
+                        jvmId, heapDumpId, ConfigProperties.StorageResourceType.HEAP_DUMPS);
+        Metadata updatedMetadata =
+                updateMetadata(
+                        jvmId,
+                        heapDumpId,
+                        metadata,
+                        ConfigProperties.StorageResourceType.HEAP_DUMPS);
 
         long size = response.contentLength();
         long lastModified = response.lastModified().getEpochSecond();
