@@ -26,6 +26,7 @@ import java.util.Optional;
 import io.cryostat.ConfigProperties;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.util.HttpMimeType;
+import io.cryostat.util.ObjectKeys;
 
 import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
@@ -76,9 +77,9 @@ public class HeapDumpEndpoint {
                 .forEach(
                         item -> {
                             String path = item.key().strip();
-                            String[] parts = path.split("/");
-                            String jvmId = parts[0];
-                            String filename = parts[1];
+                            var key = ObjectKeys.split(path);
+                            String jvmId = key.getKey();
+                            String filename = key.getValue();
 
                             Metadata metadata =
                                     helper.getHeapDumpMetadata(path).orElseGet(Metadata::empty);
