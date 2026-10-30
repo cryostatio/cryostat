@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashMap;
 
 import io.cryostat.recordings.ActiveRecordings.Metadata;
+import io.cryostat.util.ObjectKeys;
 import io.cryostat.util.StringUtils;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -43,9 +44,9 @@ public class UnifiedLogEndpoint {
                 .forEach(
                         item -> {
                             String path = item.key().strip();
-                            String[] parts = path.split("/");
-                            String jvmId = parts[0];
-                            String filename = parts[1];
+                            var key = ObjectKeys.split(path);
+                            String jvmId = key.getKey();
+                            String filename = key.getValue();
                             var logs = map.computeIfAbsent(jvmId, id -> new ArrayList<>());
                             String storageKey = DiagnosticsHelper.storageKey(jvmId, filename);
                             Metadata metadata =
