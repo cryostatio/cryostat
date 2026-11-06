@@ -3868,6 +3868,13 @@ paths:
             application/json:
               schema: {}
           description: OK
+        "202":
+          content:
+            text/plain:
+              schema:
+                format: uuid
+                type: string
+          description: Heap dump analysis accepted; the body is the job ID
         "400":
           description: Bad Request
         "401":
