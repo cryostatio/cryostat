@@ -28,6 +28,8 @@ import io.cryostat.graphql.matchers.LabelSelectorMatcher;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.ArchivedRecordings.ArchivedRecording;
 import io.cryostat.recordings.RecordingHelper;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import io.smallrye.graphql.api.Nullable;
@@ -42,6 +44,7 @@ import org.eclipse.microprofile.graphql.Source;
 public class ArchivedRecordings {
 
     @Inject RecordingHelper recordingHelper;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @Query("archivedRecordings")
     @RequiresPermission({"archivedrecordings:read"})
@@ -53,6 +56,10 @@ public class ArchivedRecordings {
                         .listArchivedRecordings(filter == null ? null : filter.sourceTarget)
                         .stream()
                         .filter(v -> filter == null ? true : filter.test(v))
+                        .filter(
+                                v ->
+                                        namespaceAuthorizationHelper.isAuthorizedForJvmId(
+                                                v.jvmId(), "archivedrecordings", "read"))
                         .toList();
         r.aggregate = RecordingAggregateInfo.fromArchived(r.data);
         return r;
@@ -78,6 +85,7 @@ public class ArchivedRecordings {
 
     @NonNull
     @RequiresPermission("archivedrecordings:delete")
+    @NamespaceScoped
     @Description("Delete an archived recording")
     public ArchivedRecording doDelete(@Source ArchivedRecording recording) throws IOException {
         recordingHelper.deleteArchivedRecording(recording.jvmId(), recording.name());
@@ -86,6 +94,7 @@ public class ArchivedRecordings {
 
     @NonNull
     @RequiresPermission({"archivedrecordings:write"})
+    @NamespaceScoped
     @Description("Update the metadata associated with an archived recording")
     public ArchivedRecording doPutMetadata(
             @Source ArchivedRecording recording, MetadataLabels metadataInput) throws IOException {
