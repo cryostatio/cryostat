@@ -41,7 +41,6 @@ import io.cryostat.util.ResponseDispatch;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.mutiny.core.eventbus.EventBus;
@@ -89,10 +88,7 @@ public class ActiveRecordings {
     @GET
     @Blocking
     @Transactional
-    @PermissionsAllowed(
-            value = {"targets:read", "discoverynodes:read", "activerecordings:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:read"})
+    @TargetScoped(permissions = {"targets:read", "discoverynodes:read", "activerecordings:read"})
     @Operation(
             summary = "List active recordings on the specified target",
             description =
@@ -110,10 +106,7 @@ public class ActiveRecordings {
     @GET
     @Blocking
     @Path("/{remoteId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:read"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:read"})
     @Operation(
             summary = "Download a Flight Recording binary file",
             description =
@@ -140,10 +133,7 @@ public class ActiveRecordings {
     @Transactional
     @Blocking
     @Path("/{remoteId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:write"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:write"})
     @Operation(
             summary = "Update a remote recording on the specified target",
             description =
@@ -205,10 +195,7 @@ public class ActiveRecordings {
     @POST
     @Transactional
     @Blocking
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:write"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:write"})
     @Operation(
             summary = "Start a new recording on the specified target",
             description =
@@ -300,10 +287,7 @@ public class ActiveRecordings {
     @Transactional
     @Blocking
     @Path("/{remoteId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:delete"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:delete"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:delete"})
     @Operation(
             summary = "Delete a recording from the specified target",
             description =
@@ -323,10 +307,7 @@ public class ActiveRecordings {
     @POST
     @Blocking
     @Path("/{remoteId}/upload")
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:read"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:read"})
     @Operation(
             summary = "Upload a recording for analysis in Grafana dashboard",
             description =

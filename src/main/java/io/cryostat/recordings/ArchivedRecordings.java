@@ -144,10 +144,7 @@ public class ArchivedRecordings {
     @POST
     @Blocking
     @Path("/api/v5/recordings/{jvmId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "archivedrecordings:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"archivedrecordings:write"})
+    @TargetScoped(permissions = {"targets:read", "archivedrecordings:write"})
     @Operation(
             summary = "Upload a JFR binary file to archives, associated with a particular target",
             description =
@@ -276,10 +273,7 @@ public class ArchivedRecordings {
     @DELETE
     @Blocking
     @Path("/api/v5/recordings/{jvmId}/{filename}")
-    @PermissionsAllowed(
-            value = {"targets:read", "archivedrecordings:delete"},
-            inclusive = true)
-    @TargetScoped(permissions = {"archivedrecordings:delete"})
+    @TargetScoped(permissions = {"targets:read", "archivedrecordings:delete"})
     @Operation(summary = "Delete an archived recording belonging to the specified target")
     public void delete(
             @Parameter(required = true, description = "the target JVM ID") @RestPath String jvmId,
@@ -360,10 +354,7 @@ public class ArchivedRecordings {
     @GET
     @Blocking
     @Path("/api/v5/recordings/{jvmId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "archivedrecordings:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"archivedrecordings:read"})
+    @TargetScoped(permissions = {"targets:read", "archivedrecordings:read"})
     @Operation(summary = "List archived recordings belonging to the specified target")
     public List<ArchivedRecording> getTargetRecordings(
             @Parameter(required = true) @RestPath String jvmId) {

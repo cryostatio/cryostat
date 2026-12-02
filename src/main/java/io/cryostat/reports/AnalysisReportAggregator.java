@@ -256,10 +256,7 @@ public class AnalysisReportAggregator {
     @GET
     @Path("/{jvmId}")
     @Produces(MediaType.TEXT_PLAIN)
-    @PermissionsAllowed(
-            value = {"reports:read", "targets:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"reports:read"})
+    @TargetScoped(permissions = {"reports:read", "targets:read"})
     @Operation(
             summary = "Retrieve the latest aggregate report data for the specified target",
             description =

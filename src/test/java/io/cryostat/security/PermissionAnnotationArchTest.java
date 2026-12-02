@@ -94,9 +94,12 @@ public class PermissionAnnotationArchTest {
                     AUDIT_CLASS);
 
     /**
-     * Every JAX-RS server endpoint method must carry @PermissionsAllowed(inclusive=true)
-     * or @PermitAll. MicroProfile REST Client interfaces (@RegisterRestClient) are excluded because
-     * they use JAX-RS annotations to describe outbound calls, not inbound resources.
+     * Every JAX-RS server endpoint method must
+     * carry @PermissionsAllowed(inclusive=true), @TargetScoped, or @PermitAll. MicroProfile REST
+     * Client interfaces (@RegisterRestClient) are excluded because they use JAX-RS annotations to
+     * describe outbound calls, not inbound resources. {@code @TargetScoped} satisfies this rule on
+     * its own — see {@link #targetScopedMethodsNeverAlsoCarryPermissionsAllowed()} for why it must
+     * not also carry {@code @PermissionsAllowed}.
      */
     @ArchTest
     static final ArchRule REST_ENDPOINTS_HAVE_PERMISSION_ANNOTATION =
@@ -105,7 +108,39 @@ public class PermissionAnnotationArchTest {
                     .should(haveRestPermissionAnnotation())
                     .as(
                             "REST endpoint methods should be annotated with"
-                                    + " @PermissionsAllowed(inclusive=true) or @PermitAll");
+                                    + " @PermissionsAllowed(inclusive=true), @TargetScoped, or"
+                                    + " @PermitAll");
+
+    /**
+     * {@code @TargetScoped} is the sole permission marker for the endpoints it is applied to:
+     * {@link io.cryostat.security.rbac.TargetScopedRequestFilter} is solely responsible for
+     * enforcing its declared permissions in every RBAC mode (a flat check in BASIC mode, a
+     * namespace-scoped check in OPENSHIFT mode). A method carrying both {@code @TargetScoped} and
+     * {@code @PermissionsAllowed} would perform the flat check twice over — once via Quarkus's own
+     * interceptor, once via the filter's BASIC-mode fallback — and is a sign the migration off
+     * {@code @PermissionsAllowed} for that endpoint was left incomplete.
+     */
+    @Test
+    void targetScopedMethodsNeverAlsoCarryPermissionsAllowed() {
+        JavaClasses classes =
+                new ClassFileImporter()
+                        .withImportOption(new ImportOption.DoNotIncludeTests())
+                        .importPackages("io.cryostat");
+
+        Set<String> violations =
+                classes.stream()
+                        .flatMap(c -> c.getMethods().stream())
+                        .filter(m -> m.isAnnotatedWith(TargetScoped.class))
+                        .filter(m -> m.isAnnotatedWith(PermissionsAllowed.class))
+                        .map(m -> m.getOwner().getFullName() + "." + m.getName())
+                        .collect(Collectors.toCollection(java.util.TreeSet::new));
+
+        assertTrue(
+                violations.isEmpty(),
+                String.format(
+                        "Found method(s) carrying both @TargetScoped and @PermissionsAllowed: %s",
+                        String.join(", ", violations)));
+    }
 
     /**
      * Every @Query or @Mutation method in a @GraphQLApi class must carry @RequiresPermission.
@@ -339,10 +374,14 @@ public class PermissionAnnotationArchTest {
 
     private static ArchCondition<JavaMethod> haveRestPermissionAnnotation() {
         return new ArchCondition<>(
-                "be annotated with @PermissionsAllowed(inclusive=true) or @PermitAll") {
+                "be annotated with @PermissionsAllowed(inclusive=true), @TargetScoped, or"
+                        + " @PermitAll") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 if (method.isAnnotatedWith(PermitAll.class)) {
+                    return;
+                }
+                if (method.isAnnotatedWith(TargetScoped.class)) {
                     return;
                 }
                 if (method.isAnnotatedWith(PermissionsAllowed.class)) {
@@ -364,8 +403,8 @@ public class PermissionAnnotationArchTest {
                         SimpleConditionEvent.violated(
                                 method,
                                 String.format(
-                                        "Method %s is missing @PermissionsAllowed(inclusive=true)"
-                                                + " or @PermitAll",
+                                        "Method %s is missing @PermissionsAllowed(inclusive=true),"
+                                                + " @TargetScoped, or @PermitAll",
                                         method.getFullName())));
             }
         };
