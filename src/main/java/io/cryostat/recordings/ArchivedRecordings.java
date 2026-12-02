@@ -35,6 +35,7 @@ import io.cryostat.libcryostat.sys.Clock;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.LongRunningRequestGenerator.GrafanaArchiveUploadRequest;
 import io.cryostat.security.rbac.UserAuthorizer;
+import io.cryostat.storage.StorageConfiguration;
 import io.cryostat.targets.Target;
 import io.cryostat.util.FormLabels;
 import io.cryostat.util.HttpMimeType;
@@ -87,10 +88,8 @@ public class ArchivedRecordings {
     @Inject S3Presigner presigner;
     @Inject RecordingHelper recordingHelper;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject StorageConfiguration storageConfig;
     @Inject Logger logger;
-
-    @ConfigProperty(name = ConfigProperties.AWS_BUCKET_NAME_ARCHIVES)
-    String bucket;
 
     @ConfigProperty(name = ConfigProperties.STORAGE_PRESIGNED_DOWNLOADS_ENABLED)
     boolean presignedDownloadsEnabled;
@@ -196,7 +195,7 @@ public class ArchivedRecordings {
                     objs.stream()
                             .filter(
                                     obj -> {
-                                        String filename = obj.key().strip().split("/", 2)[1];
+                                        String filename = obj.key().strip().split("/")[2];
                                         return recordingHelper
                                                 .getArchivedRecordingMetadata(id, filename)
                                                 .map(
@@ -211,8 +210,8 @@ public class ArchivedRecordings {
                             .sorted((a, b) -> b.lastModified().compareTo(a.lastModified()))
                             .skip(max - 1)
                             .map(S3Object::key)
-                            .map(s -> s.split("/", 2))
-                            .map(a -> Pair.of(a[0], a[1]))
+                            .map(s -> s.split("/"))
+                            .map(a -> Pair.of(a[1], a[2]))
                             .toList();
             toRemove.forEach(
                     p -> {
@@ -276,7 +275,7 @@ public class ArchivedRecordings {
             @Parameter(required = true) @RestPath String filename)
             throws Exception {
         if (!recordingHelper.listArchivedRecordingObjects(jvmId).stream()
-                .map(item -> item.key().strip().split("/", 2)[1])
+                .map(item -> item.key().strip().split("/")[2])
                 .anyMatch(fn -> Objects.equals(fn, filename))) {
             throw new NotFoundException();
         }
@@ -309,15 +308,22 @@ public class ArchivedRecordings {
             inclusive = true)
     @Operation(summary = "List all archived recordings grouped by target")
     public Collection<ArchivedRecordingDirectory> listArchives() {
+        String archiveDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS)
+                        .directoryName();
         var map = new HashMap<String, ArchivedRecordingDirectory>();
         recordingHelper
                 .listArchivedRecordingObjects()
                 .forEach(
                         item -> {
                             String path = item.key().strip();
-                            String[] parts = path.split("/", 2);
-                            String jvmId = parts[0];
-                            String filename = parts[1];
+                            String[] parts = path.split("/");
+                            if (parts.length != 3 || !archiveDir.equals(parts[0])) {
+                                return;
+                            }
+                            String jvmId = parts[1];
+                            String filename = parts[2];
 
                             Metadata metadata =
                                     recordingHelper
@@ -352,13 +358,21 @@ public class ArchivedRecordings {
     @Operation(summary = "List archived recordings belonging to the specified target")
     public List<ArchivedRecording> getTargetRecordings(
             @Parameter(required = true) @RestPath String jvmId) {
+        String archiveDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS)
+                        .directoryName();
         var result = new ArrayList<ArchivedRecording>();
         recordingHelper
                 .listArchivedRecordingObjects(jvmId)
                 .forEach(
                         item -> {
                             String objectName = item.key().strip();
-                            String filename = objectName.split("/", 2)[1];
+                            String[] parts = objectName.split("/");
+                            if (parts.length != 3 || !archiveDir.equals(parts[0])) {
+                                return;
+                            }
+                            String filename = parts[2];
                             Metadata metadata =
                                     recordingHelper
                                             .getArchivedRecordingMetadata(jvmId, filename)
@@ -427,7 +441,7 @@ public class ArchivedRecordings {
     public RestResponse<Object> handleStorageDownload(
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> pair = recordingHelper.decodedKey(encodedKey);
-        String key = RecordingHelper.archivedRecordingKey(pair);
+        String key = recordingHelper.archivedRecordingStorageKey(pair.getKey(), pair.getValue());
 
         recordingHelper.assertArchivedRecordingExists(pair.getKey(), pair.getValue());
 
@@ -443,6 +457,9 @@ public class ArchivedRecordings {
         }
 
         logger.tracev("Handling presigned download request for {0}", pair);
+        String bucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
         GetObjectRequest getRequest = GetObjectRequest.builder().bucket(bucket).key(key).build();
         GetObjectPresignRequest presignRequest =
                 GetObjectPresignRequest.builder()
