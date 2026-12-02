@@ -441,7 +441,7 @@ public class ArchivedRecordings {
     public RestResponse<Object> handleStorageDownload(
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> pair = recordingHelper.decodedKey(encodedKey);
-        String key = RecordingHelper.archivedRecordingKey(pair);
+        String key = recordingHelper.archivedRecordingStorageKey(pair.getKey(), pair.getValue());
 
         recordingHelper.assertArchivedRecordingExists(pair.getKey(), pair.getValue());
 
