@@ -35,6 +35,7 @@ import io.cryostat.recordings.LongRunningRequestGenerator.ActiveReportRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchiveRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportRequest;
 import io.cryostat.recordings.RecordingHelper;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 
@@ -175,6 +176,7 @@ public class Reports {
                 "reports:write"
             },
             inclusive = true)
+    @TargetScoped(permissions = {"reports:write"})
     @Operation(
             summary = "Perform \"target analysis\" on the specified target",
             description =
@@ -233,6 +235,7 @@ public class Reports {
     @Path("/api/v5/targets/{jvmId}/reports")
     @Produces(MediaType.APPLICATION_JSON)
     @PermissionsAllowed(value = "reports:read", inclusive = true)
+    @TargetScoped(permissions = {"reports:read"})
     @Operation(
             summary = "Retrieve current automated analysis report for a target",
             description =
@@ -264,6 +267,7 @@ public class Reports {
     @Blocking
     @Path("/api/v5/targets/{jvmId}/reports/{recordingId}")
     @PermissionsAllowed(value = "reports:read", inclusive = true)
+    @TargetScoped(permissions = {"reports:read"})
     @Operation(
             summary =
                     "Get an automated analysis report for a particular recording on the specified"

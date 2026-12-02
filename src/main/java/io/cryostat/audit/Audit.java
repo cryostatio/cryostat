@@ -85,9 +85,13 @@ public class Audit {
     @Inject ObjectMapper mapper;
     @Inject Logger logger;
 
-    // does not return audit log metadata like username, so audit:read permission is not required
+    // the audit log endpoints as a whole are server-scoped and span every tracked entity's
+    // history across all namespaces, so they always require audit:read in addition to the
+    // specific resource's read permission, rather than any per-namespace resolution
     @GET
-    @PermissionsAllowed(value = "targets:read", inclusive = true)
+    @PermissionsAllowed(
+            value = {"targets:read", "audit:read"},
+            inclusive = true)
     @Path("/targets/{jvmId}")
     @Produces(MediaType.APPLICATION_JSON)
     public Target targetByJvmId(@RestPath String jvmId) {
@@ -114,10 +118,9 @@ public class Audit {
         }
     }
 
-    // does not return audit log metadata like username, so audit:read permission is not required
     @GET
     @PermissionsAllowed(
-            value = {"targets:read", "discoverynodes:read"},
+            value = {"targets:read", "discoverynodes:read", "audit:read"},
             inclusive = true)
     @Path("/target-lineage/{jvmId}")
     @Produces(MediaType.APPLICATION_JSON)

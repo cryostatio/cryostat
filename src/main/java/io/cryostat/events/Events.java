@@ -22,6 +22,7 @@ import java.util.Set;
 
 import org.openjdk.jmc.flightrecorder.configuration.events.IEventTypeInfo;
 
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 
@@ -45,6 +46,7 @@ public class Events {
     @PermissionsAllowed(
             value = {"targets:read", "eventtypes:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"eventtypes:read"})
     @Operation(
             summary = "List JFR event types registered within the given target",
             description =

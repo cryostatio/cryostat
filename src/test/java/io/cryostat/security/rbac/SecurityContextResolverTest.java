@@ -146,6 +146,53 @@ class SecurityContextResolverTest {
         assertEquals(INSTALLATION_NAMESPACE, resolver.resolveNamespace(jvmId));
     }
 
+    @Test
+    void nullTargetIdReturnsInstallationNamespaceImmediately() {
+        assertEquals(INSTALLATION_NAMESPACE, resolver.resolveNamespaceByTargetId(null));
+    }
+
+    @Test
+    void unknownTargetIdFallsBackToInstallationNamespace() {
+        assertEquals(
+                INSTALLATION_NAMESPACE, resolver.resolveNamespaceByTargetId(UUID.randomUUID()));
+    }
+
+    @Test
+    void liveTargetNamespaceIsUsedByTargetId() {
+        String jvmId = "live-by-id-" + UUID.randomUUID();
+        Target target = createTargetWithNamespace(jvmId, "team-a");
+
+        assertEquals("team-a", resolver.resolveNamespaceByTargetId(target.id));
+    }
+
+    @Test
+    void enversFallbackIsUsedForDeletedTargetByTargetId() {
+        String jvmId = "deleted-by-id-" + UUID.randomUUID();
+        Target target = createTargetWithNamespace(jvmId, "team-b");
+        UUID targetId = target.id;
+
+        assertEquals("team-b", resolver.resolveNamespaceByTargetId(targetId));
+
+        deleteTargetOnly(targetId);
+
+        assertNull(Target.findById(targetId), "target should no longer be live");
+        assertEquals(
+                "team-b",
+                resolver.resolveNamespaceByTargetId(targetId),
+                "namespace should be recovered from the Envers audit trail");
+    }
+
+    @Test
+    void deletedTargetByTargetIdWithNoRecordedNamespaceFallsBackToInstallationNamespace() {
+        String jvmId = "deleted-by-id-no-ns-" + UUID.randomUUID();
+        Target target = createTargetNoNamespace(jvmId);
+        UUID targetId = target.id;
+
+        deleteTargetOnly(targetId);
+
+        assertEquals(INSTALLATION_NAMESPACE, resolver.resolveNamespaceByTargetId(targetId));
+    }
+
     @Transactional
     Target createTargetNoNamespace(String jvmId) {
         DiscoveryNode node = new DiscoveryNode();

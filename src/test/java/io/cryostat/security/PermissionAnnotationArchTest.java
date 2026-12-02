@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 
 import io.cryostat.security.rbac.AccessorType;
 import io.cryostat.security.rbac.AuthorizationFiltered;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -71,6 +72,12 @@ public class PermissionAnnotationArchTest {
      * checks are always performed against the installation namespace, via plain
      * {@code @PermissionsAllowed}. They must never carry {@code @AuthorizationFiltered}, which
      * assumes a per-item jvmId is available to resolve a namespace from.
+     *
+     * <p>{@code io.cryostat.audit.Audit} spans every tracked entity's history across all namespaces
+     * at once and is therefore also server-scoped rather than per-namespace, even though two of its
+     * endpoints carry a jvmId path parameter for lookup purposes — see {@link
+     * #auditLogEndpointsDeclareAllReadPermissions()} and that class's {@code audit:read}
+     * requirement for the admin-tier access control applied instead.
      */
     private static final Set<String> SERVER_SCOPED_RESOURCE_CLASSES =
             Set.of(
@@ -78,7 +85,12 @@ public class PermissionAnnotationArchTest {
                     "io.cryostat.rules.Rules",
                     "io.cryostat.expressions.MatchExpressions",
                     "io.cryostat.events.EventTemplates",
-                    "io.cryostat.jmcagent.JMCAgentTemplates");
+                    "io.cryostat.jmcagent.JMCAgentTemplates",
+                    "io.cryostat.security.TrustStore",
+                    "io.cryostat.security.rbac.PermissionCheck",
+                    "io.cryostat.Health",
+                    "io.cryostat.security.Auth",
+                    AUDIT_CLASS);
 
     /**
      * Every JAX-RS server endpoint method must carry @PermissionsAllowed(inclusive=true)
@@ -166,6 +178,22 @@ public class PermissionAnnotationArchTest {
                     .should(haveWellFormedAuthorizationFilteredPermissions())
                     .as(
                             "@AuthorizationFiltered methods should declare only well-formed"
+                                    + " \"resource:verb\" permission strings");
+
+    /**
+     * {@code @TargetScoped#permissions()} entries must be well-formed {@code "resource:verb"}
+     * strings, for the same reason as {@link #AUTHORIZATION_FILTERED_PERMISSIONS_ARE_WELL_FORMED}:
+     * the request filter parses each entry by splitting on the first {@code :}, and a malformed
+     * entry would be silently skipped rather than denying the request.
+     */
+    @ArchTest
+    static final ArchRule TARGET_SCOPED_PERMISSIONS_ARE_WELL_FORMED =
+            methods()
+                    .that()
+                    .areAnnotatedWith(TargetScoped.class)
+                    .should(haveWellFormedTargetScopedPermissions())
+                    .as(
+                            "@TargetScoped methods should declare only well-formed"
                                     + " \"resource:verb\" permission strings");
 
     /**
@@ -360,6 +388,31 @@ public class PermissionAnnotationArchTest {
                                                     + " fields private at build time, use"
                                                     + " AccessorType.METHOD instead",
                                             method.getFullName(), elementClass.getSimpleName())));
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaMethod> haveWellFormedTargetScopedPermissions() {
+        return new ArchCondition<>("declare only well-formed \"resource:verb\" permissions") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                TargetScoped annotation = method.getAnnotationOfType(TargetScoped.class);
+                for (String permission : annotation.permissions()) {
+                    int colon = permission == null ? -1 : permission.indexOf(':');
+                    String resource = colon < 0 ? "" : permission.substring(0, colon);
+                    String verb = colon < 0 ? "" : permission.substring(colon + 1);
+                    if (colon < 0 || resource.isEmpty() || verb.isEmpty()) {
+                        events.add(
+                                SimpleConditionEvent.violated(
+                                        method,
+                                        String.format(
+                                                "Method %s declares malformed @TargetScoped"
+                                                        + " permission '%s'; expected"
+                                                        + " \"resource:verb\" with non-empty"
+                                                        + " resource and verb",
+                                                method.getFullName(), permission)));
+                    }
                 }
             }
         };
