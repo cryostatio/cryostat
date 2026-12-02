@@ -23,6 +23,7 @@ import java.util.List;
 import io.cryostat.core.templates.TemplateService;
 import io.cryostat.libcryostat.templates.Template;
 import io.cryostat.libcryostat.templates.TemplateType;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -60,6 +61,7 @@ public class TargetEventTemplates {
     @PermissionsAllowed(
             value = {"targets:read", "eventtemplates:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"eventtemplates:read"})
     @Operation(
             summary = "Retrieve a list of event templates available on the given target",
             description =
@@ -89,6 +91,7 @@ public class TargetEventTemplates {
     @PermissionsAllowed(
             value = {"targets:read", "eventtemplates:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"eventtemplates:read"})
     @Produces(MediaType.APPLICATION_XML)
     @Operation(
             summary = "Get a specific event template",

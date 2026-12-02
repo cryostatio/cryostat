@@ -16,6 +16,7 @@
 
 package io.cryostat.recordings;
 
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -44,6 +45,7 @@ public class RecordingSync {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"activerecordings:write"})
     @Operation(
             summary = "Resynchronize active recordings on the specified target",
             description =

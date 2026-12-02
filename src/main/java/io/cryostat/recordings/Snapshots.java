@@ -20,6 +20,7 @@ import java.time.Duration;
 import io.cryostat.ConfigProperties;
 import io.cryostat.recordings.ActiveRecordings.LinkedRecordingDescriptor;
 import io.cryostat.recordings.RecordingHelper.SnapshotCreationException;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -50,6 +51,7 @@ public class Snapshots {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"activerecordings:write"})
     @Operation(summary = "Create a JFR Snapshot on the specified target")
     public RestResponse<LinkedRecordingDescriptor> createSnapshot(@RestPath String jvmId)
             throws Exception {

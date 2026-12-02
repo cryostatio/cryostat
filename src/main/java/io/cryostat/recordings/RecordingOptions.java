@@ -26,6 +26,7 @@ import org.openjdk.jmc.flightrecorder.configuration.IFlightRecorderService;
 import org.openjdk.jmc.flightrecorder.configuration.recording.RecordingOptionsBuilder;
 
 import io.cryostat.core.RecordingOptionsCustomizer;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 
@@ -55,6 +56,7 @@ public class RecordingOptions {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"activerecordings:read"})
     @Operation(
             summary = "Get the current set of options for the specified target",
             description =
@@ -76,6 +78,7 @@ public class RecordingOptions {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"activerecordings:write"})
     @Operation(
             summary = "Update the recording options for the specified target",
             description =

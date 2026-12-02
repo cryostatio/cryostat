@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.AgentClient.AsyncProfile;
 import io.cryostat.targets.AgentClient.AsyncProfilerStatus;
 import io.cryostat.targets.AgentClient.ProfilerStatus;
@@ -102,6 +103,7 @@ public class AsyncProfiler {
     @PermissionsAllowed(
             value = {"targets:read", "asyncprofiler:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"asyncprofiler:write"})
     @Operation(summary = "Create a new async-profiler profile on the specified target")
     public Uni<String> create(@RestPath String jvmId, StartProfileRequest req) {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -116,6 +118,7 @@ public class AsyncProfiler {
     @PermissionsAllowed(
             value = {"targets:read", "asyncprofiler:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"asyncprofiler:read"})
     @Operation(summary = "Download an async-profiler binary file in JFR format")
     public RestResponse<InputStream> get(@RestPath String jvmId, @RestPath String profileId)
             throws Exception {
@@ -137,6 +140,7 @@ public class AsyncProfiler {
     @PermissionsAllowed(
             value = {"targets:read", "asyncprofiler:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"asyncprofiler:read"})
     @Operation(summary = "Get specified target's async-profiler status")
     public Uni<AsyncProfilerStatus> getStatus(@RestPath String jvmId) throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -149,6 +153,7 @@ public class AsyncProfiler {
     @PermissionsAllowed(
             value = {"targets:read", "asyncprofiler:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"asyncprofiler:read"})
     @Operation(summary = "List existing async-profiler profiles on the specified target")
     public Uni<List<AsyncProfile>> list(@RestPath String jvmId) throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -162,6 +167,7 @@ public class AsyncProfiler {
     @PermissionsAllowed(
             value = {"targets:read", "asyncprofiler:delete"},
             inclusive = true)
+    @TargetScoped(permissions = {"asyncprofiler:delete"})
     @Operation(summary = "Delete an async-profiler profile from the specified target")
     public Uni<Void> delete(@RestPath String jvmId, @RestPath String profileId) throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();

@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import io.cryostat.recordings.ActiveRecordings.Metadata;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.AgentClient;
 import io.cryostat.targets.Target;
 
@@ -50,6 +51,7 @@ public class UnifiedLogConfiguration {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"unifiedlogs:write"})
     @Blocking
     @POST
     public UnifiedLogs.UnifiedLog enableUnifiedLogging(
@@ -94,6 +96,7 @@ public class UnifiedLogConfiguration {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"unifiedlogs:write"})
     @Blocking
     @PATCH
     public UnifiedLogs.UnifiedLog reconfigureUnifiedLogging(
@@ -149,6 +152,7 @@ public class UnifiedLogConfiguration {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"unifiedlogs:write"})
     @Blocking
     @DELETE
     public void disableUnifiedLogging(@RestPath String jvmId) {
@@ -177,6 +181,7 @@ public class UnifiedLogConfiguration {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"unifiedlogs:read"})
     @Blocking
     @GET
     public AgentClient.UnifiedLogStatus unifiedLoggingStatus(@RestPath String jvmId) {

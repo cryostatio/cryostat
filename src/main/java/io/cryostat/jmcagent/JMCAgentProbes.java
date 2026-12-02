@@ -27,6 +27,7 @@ import javax.management.InstanceNotFoundException;
 import io.cryostat.core.jmcagent.Event;
 import io.cryostat.core.jmcagent.ProbeTemplate;
 import io.cryostat.libcryostat.sys.FileSystem;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 import io.cryostat.ws.MessagingServer;
@@ -74,6 +75,7 @@ public class JMCAgentProbes {
     @PermissionsAllowed(
             value = {"targets:read", "jmcagent:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"jmcagent:write"})
     @Path("/{probeTemplateName}")
     @Operation(
             summary = "Activate a probe template on the specified target",
@@ -135,6 +137,7 @@ public class JMCAgentProbes {
     @PermissionsAllowed(
             value = {"targets:read", "jmcagent:write"},
             inclusive = true)
+    @TargetScoped(permissions = {"jmcagent:write"})
     @Operation(summary = "Remove all loaded probes from the specified target")
     public void deleteProbe(@RestPath String jvmId) {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -171,6 +174,7 @@ public class JMCAgentProbes {
     @PermissionsAllowed(
             value = {"targets:read", "jmcagent:read"},
             inclusive = true)
+    @TargetScoped(permissions = {"jmcagent:read"})
     @Operation(summary = "List loaded probes on the specified target")
     public List<ProbeResponse> getProbes(@RestPath String jvmId) {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
