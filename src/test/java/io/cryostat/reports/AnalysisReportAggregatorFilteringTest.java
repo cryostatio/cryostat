@@ -15,83 +15,55 @@
  */
 package io.cryostat.reports;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.cryostat.security.rbac.RbacConfig;
-import io.cryostat.security.rbac.RbacMode;
-import io.cryostat.security.rbac.SecurityContextResolver;
-import io.cryostat.security.rbac.UserAuthorizer;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
 
+import io.quarkus.cache.Cache;
+import io.quarkus.cache.CaffeineCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * Plain unit tests for {@link AnalysisReportAggregator#isAuthorizedForJvmId(String, String)}, the
- * per-item namespace filter used by the multi-target {@code scrape(double)} endpoint to restrict
- * its Prometheus output to the slice of targets the caller is authorized to see. No Quarkus
- * bootstrap is required since this exercises a single package-private helper method with mocked
- * collaborators, matching {@code AuthorizationFilteredResponseFilterTest}'s convention.
+ * Confirms that {@link AnalysisReportAggregator#scrape(double)} delegates its per-jvmId
+ * authorization check to the shared {@link NamespaceAuthorizationHelper}, rather than re-testing
+ * the namespace-resolution/grant logic itself, which is covered by {@code
+ * NamespaceAuthorizationHelperTest}.
  */
 @ExtendWith(MockitoExtension.class)
 class AnalysisReportAggregatorFilteringTest {
 
     AnalysisReportAggregator aggregator;
 
-    SecurityContextResolver securityContextResolver;
-    UserAuthorizer userAuthorizer;
-    RbacConfig rbacConfig;
+    NamespaceAuthorizationHelper namespaceAuthorizationHelper;
+    Cache cache;
+    CaffeineCache caffeineCache;
 
     @BeforeEach
     void setUp() {
         aggregator = new AnalysisReportAggregator();
-        securityContextResolver = mock(SecurityContextResolver.class);
-        userAuthorizer = mock(UserAuthorizer.class);
-        rbacConfig = mock(RbacConfig.class);
+        namespaceAuthorizationHelper = mock(NamespaceAuthorizationHelper.class);
+        cache = mock(Cache.class);
+        caffeineCache = mock(CaffeineCache.class);
 
-        aggregator.securityContextResolver = securityContextResolver;
-        aggregator.userAuthorizer = userAuthorizer;
-        aggregator.rbacConfig = rbacConfig;
+        aggregator.namespaceAuthorizationHelper = namespaceAuthorizationHelper;
+        aggregator.cache = cache;
+
+        when(cache.as(CaffeineCache.class)).thenReturn(caffeineCache);
+        when(caffeineCache.keySet()).thenReturn(java.util.Set.of("jvm-1"));
     }
 
     @Test
-    void permissiveModeIsAuthorizedAndSkipsResolution() {
-        when(rbacConfig.mode()).thenReturn(RbacMode.PERMISSIVE);
+    void scrapeConsultsNamespaceAuthorizationHelperForEachCachedJvmId() {
+        when(namespaceAuthorizationHelper.isAuthorizedForJvmId("jvm-1", "reports", "read"))
+                .thenReturn(false);
 
-        assertTrue(aggregator.isAuthorizedForJvmId("jvm-1", "token"));
+        aggregator.scrape(-1).subscribe().asStream().toList();
 
-        verifyNoInteractions(securityContextResolver, userAuthorizer);
-    }
-
-    @Test
-    void basicModeIsAuthorizedAndSkipsResolution() {
-        when(rbacConfig.mode()).thenReturn(RbacMode.BASIC);
-
-        assertTrue(aggregator.isAuthorizedForJvmId("jvm-1", "token"));
-
-        verifyNoInteractions(securityContextResolver, userAuthorizer);
-    }
-
-    @Test
-    void openshiftModeAuthorizedWhenPermissionGranted() {
-        when(rbacConfig.mode()).thenReturn(RbacMode.OPENSHIFT);
-        when(securityContextResolver.resolveNamespace("jvm-1")).thenReturn("team-a");
-        when(userAuthorizer.isAuthorized("reports", "read", "team-a", "token")).thenReturn(true);
-
-        assertTrue(aggregator.isAuthorizedForJvmId("jvm-1", "token"));
-    }
-
-    @Test
-    void openshiftModeDeniedWhenPermissionDenied() {
-        when(rbacConfig.mode()).thenReturn(RbacMode.OPENSHIFT);
-        when(securityContextResolver.resolveNamespace("jvm-2")).thenReturn("team-b");
-        when(userAuthorizer.isAuthorized("reports", "read", "team-b", "token")).thenReturn(false);
-
-        assertFalse(aggregator.isAuthorizedForJvmId("jvm-2", "token"));
+        verify(namespaceAuthorizationHelper).isAuthorizedForJvmId("jvm-1", "reports", "read");
     }
 }
