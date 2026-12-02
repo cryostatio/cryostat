@@ -66,6 +66,21 @@ public class PermissionAnnotationArchTest {
     private static final String AUDIT_CLASS = "io.cryostat.audit.Audit";
 
     /**
+     * Server-scoped resource classes have no target/namespace association: there is no jvmId or
+     * target identifier in their request paths to resolve a Kubernetes namespace from. Their SSAR
+     * checks are always performed against the installation namespace, via plain
+     * {@code @PermissionsAllowed}. They must never carry {@code @AuthorizationFiltered}, which
+     * assumes a per-item jvmId is available to resolve a namespace from.
+     */
+    private static final Set<String> SERVER_SCOPED_RESOURCE_CLASSES =
+            Set.of(
+                    "io.cryostat.credentials.Credentials",
+                    "io.cryostat.rules.Rules",
+                    "io.cryostat.expressions.MatchExpressions",
+                    "io.cryostat.events.EventTemplates",
+                    "io.cryostat.jmcagent.JMCAgentTemplates");
+
+    /**
      * Every JAX-RS server endpoint method must carry @PermissionsAllowed(inclusive=true)
      * or @PermitAll. MicroProfile REST Client interfaces (@RegisterRestClient) are excluded because
      * they use JAX-RS annotations to describe outbound calls, not inbound resources.
@@ -134,6 +149,32 @@ public class PermissionAnnotationArchTest {
                     .as(
                             "@AuthorizationFiltered methods returning Panache entity collections"
                                     + " should use AccessorType.METHOD");
+
+    /**
+     * Server-scoped resource classes (credentials, automated rules, match expressions, event
+     * templates, JMC agent probe templates) have no target to resolve a namespace from, so they
+     * must never be annotated with {@code @AuthorizationFiltered} — that mechanism is reserved for
+     * aggregate listing endpoints whose items each carry a resolvable jvmId.
+     */
+    @ArchTest
+    static final ArchRule SERVER_SCOPED_ENDPOINTS_NEVER_USE_AUTHORIZATION_FILTERED =
+            methods()
+                    .that()
+                    .areDeclaredInClassesThat(
+                            new DescribedPredicate<JavaClass>(
+                                    "are server-scoped resource classes with no target namespace"
+                                            + " association") {
+                                @Override
+                                public boolean test(JavaClass javaClass) {
+                                    return SERVER_SCOPED_RESOURCE_CLASSES.contains(
+                                            javaClass.getFullName());
+                                }
+                            })
+                    .should()
+                    .notBeAnnotatedWith(AuthorizationFiltered.class)
+                    .as(
+                            "server-scoped resource methods (no target/namespace association)"
+                                    + " should not be annotated with @AuthorizationFiltered");
 
     /**
      * The audit log endpoints expose history for every tracked entity type. They must
