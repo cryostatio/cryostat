@@ -176,16 +176,14 @@ public class Reports {
     @Blocking
     @Transactional
     @Path("/api/v5/targets/{jvmId}/reports")
-    @PermissionsAllowed(
-            value = {
+    @TargetScoped(
+            permissions = {
                 "targets:read",
                 "activerecordings:read",
                 "activerecordings:write",
                 "archivedrecordings:write",
                 "reports:write"
-            },
-            inclusive = true)
-    @TargetScoped(permissions = {"reports:write"})
+            })
     @Operation(
             summary = "Perform \"target analysis\" on the specified target",
             description =
@@ -243,7 +241,6 @@ public class Reports {
     @Blocking
     @Path("/api/v5/targets/{jvmId}/reports")
     @Produces(MediaType.APPLICATION_JSON)
-    @PermissionsAllowed(value = "reports:read", inclusive = true)
     @TargetScoped(permissions = {"reports:read"})
     @Operation(
             summary = "Retrieve current automated analysis report for a target",
@@ -275,7 +272,6 @@ public class Reports {
     @GET
     @Blocking
     @Path("/api/v5/targets/{jvmId}/reports/{recordingId}")
-    @PermissionsAllowed(value = "reports:read", inclusive = true)
     @TargetScoped(permissions = {"reports:read"})
     @Operation(
             summary =

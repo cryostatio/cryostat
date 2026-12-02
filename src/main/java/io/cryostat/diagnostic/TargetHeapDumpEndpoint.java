@@ -31,7 +31,6 @@ import io.cryostat.util.FormLabels;
 import io.cryostat.util.ResponseDispatch;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.mutiny.core.eventbus.EventBus;
@@ -73,10 +72,7 @@ public class TargetHeapDumpEndpoint {
     @Inject EventBus bus;
     @Inject DiagnosticsHelper helper;
 
-    @PermissionsAllowed(
-            value = {"targets:read", "heapdumps:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"heapdumps:write"})
+    @TargetScoped(permissions = {"targets:read", "heapdumps:write"})
     @POST
     @Blocking
     @Transactional
@@ -113,7 +109,6 @@ public class TargetHeapDumpEndpoint {
     }
 
     @Path("/upload")
-    @PermissionsAllowed(value = "heapdumps:write", inclusive = true)
     @TargetScoped(permissions = {"heapdumps:write"})
     @Blocking
     @POST
@@ -159,10 +154,7 @@ public class TargetHeapDumpEndpoint {
         return Map.of("name", dump.heapDumpId());
     }
 
-    @PermissionsAllowed(
-            value = {"targets:read", "heapdumps:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"heapdumps:read"})
+    @TargetScoped(permissions = {"targets:read", "heapdumps:read"})
     @Blocking
     @Transactional
     @GET
@@ -174,20 +166,14 @@ public class TargetHeapDumpEndpoint {
     @Path("/{heapDumpId}")
     @DELETE
     @Blocking
-    @PermissionsAllowed(
-            value = {"targets:read", "heapdumps:delete"},
-            inclusive = true)
-    @TargetScoped(permissions = {"heapdumps:delete"})
+    @TargetScoped(permissions = {"targets:read", "heapdumps:delete"})
     public void deleteHeapDump(@RestPath String jvmId, @RestPath String heapDumpId) {
         log.tracev("Deleting heap dump with ID: {0}", heapDumpId);
         helper.deleteHeapDump(jvmId, heapDumpId);
     }
 
     @Path("/{heapDumpId}/analyze")
-    @PermissionsAllowed(
-            value = {"targets:read", "heapdumps:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"heapdumps:read"})
+    @TargetScoped(permissions = {"targets:read", "heapdumps:read"})
     @Blocking
     @Transactional
     @POST

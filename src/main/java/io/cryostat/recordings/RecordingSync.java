@@ -19,7 +19,6 @@ package io.cryostat.recordings;
 import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
-import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -42,10 +41,7 @@ public class RecordingSync {
     @POST
     @Blocking
     @Transactional
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:write"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:write"})
     @Operation(
             summary = "Resynchronize active recordings on the specified target",
             description =

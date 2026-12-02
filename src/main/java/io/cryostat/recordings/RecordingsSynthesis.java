@@ -27,7 +27,6 @@ import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.util.ResponseDispatch;
 
-import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.mutiny.core.eventbus.EventBus;
@@ -63,10 +62,7 @@ public class RecordingsSynthesis {
 
     @POST
     @Blocking
-    @PermissionsAllowed(
-            value = {"archivedrecordings:read", "archivedrecordings:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"archivedrecordings:write"})
+    @TargetScoped(permissions = {"archivedrecordings:read", "archivedrecordings:write"})
     @APIResponse(
             responseCode = "200",
             description = "OK",

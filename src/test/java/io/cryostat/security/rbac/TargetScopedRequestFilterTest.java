@@ -132,14 +132,49 @@ class TargetScopedRequestFilterTest {
     }
 
     @Test
-    void basicModeIsNoOpAndSkipsAllResolution() throws Exception {
+    void basicModePerformsFlatCheckWithoutNamespaceResolution() throws Exception {
         when(resourceInfo.getResourceMethod()).thenReturn(annotatedMethod());
         when(rbacConfig.mode()).thenReturn(RbacMode.BASIC);
 
         filter.filter(requestContext);
 
+        verify(userAuthorizer).assertAuthorized("activerecordings", "read");
         verify(requestContext, never()).abortWith(any());
-        verifyNoInteractions(routingContext, securityContextResolver, userAuthorizer);
+        verifyNoInteractions(routingContext, securityContextResolver);
+    }
+
+    @Test
+    void basicModeAbortsWith403WhenFlatCheckDenied() throws Exception {
+        when(resourceInfo.getResourceMethod()).thenReturn(annotatedMethod());
+        when(rbacConfig.mode()).thenReturn(RbacMode.BASIC);
+        org.mockito.Mockito.doThrow(new jakarta.ws.rs.ForbiddenException("activerecordings:read"))
+                .when(userAuthorizer)
+                .assertAuthorized("activerecordings", "read");
+
+        filter.filter(requestContext);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Response.class);
+        verify(requestContext).abortWith(captor.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(403, captor.getValue().getStatus());
+        verifyNoInteractions(routingContext, securityContextResolver);
+    }
+
+    @Test
+    void basicModeAllPermissionsMustPassForRequestToProceed() throws Exception {
+        Method twoPermissionsMethod =
+                TwoPermissionsHolder.class.getDeclaredMethod("twoPermissionsMethod");
+        when(resourceInfo.getResourceMethod()).thenReturn(twoPermissionsMethod);
+        when(rbacConfig.mode()).thenReturn(RbacMode.BASIC);
+        org.mockito.Mockito.doNothing().when(userAuthorizer).assertAuthorized("targets", "read");
+        org.mockito.Mockito.doThrow(new jakarta.ws.rs.ForbiddenException("activerecordings:read"))
+                .when(userAuthorizer)
+                .assertAuthorized("activerecordings", "read");
+
+        filter.filter(requestContext);
+
+        verify(userAuthorizer).assertAuthorized("targets", "read");
+        verify(userAuthorizer).assertAuthorized("activerecordings", "read");
+        verify(requestContext).abortWith(any());
     }
 
     @Test

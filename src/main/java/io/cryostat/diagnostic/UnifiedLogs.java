@@ -28,7 +28,6 @@ import io.cryostat.targets.Target;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.quarkus.narayana.jta.QuarkusTransaction;
-import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
@@ -54,10 +53,7 @@ public class UnifiedLogs {
     @Inject Logger log;
 
     @Path("/pull")
-    @PermissionsAllowed(
-            value = {"targets:read", "unifiedlogs:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"unifiedlogs:write"})
+    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
     @Blocking
     @POST
     public RestResponse<UnifiedLog> pullUnifiedLog(@RestPath String jvmId) throws IOException {
@@ -92,10 +88,7 @@ public class UnifiedLogs {
         return RestResponse.ok(result.orElseThrow());
     }
 
-    @PermissionsAllowed(
-            value = {"targets:read", "unifiedlogs:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"unifiedlogs:read"})
+    @TargetScoped(permissions = {"targets:read", "unifiedlogs:read"})
     @Blocking
     @GET
     public List<UnifiedLog> listUnifiedLogs(@RestPath String jvmId) {
@@ -120,10 +113,7 @@ public class UnifiedLogs {
     }
 
     @Path("/{logId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "unifiedlogs:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"unifiedlogs:read"})
+    @TargetScoped(permissions = {"targets:read", "unifiedlogs:read"})
     @Blocking
     @GET
     public RestResponse<Object> downloadUnifiedLog(
@@ -138,10 +128,7 @@ public class UnifiedLogs {
     }
 
     @Path("/{logId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "unifiedlogs:delete"},
-            inclusive = true)
-    @TargetScoped(permissions = {"unifiedlogs:delete"})
+    @TargetScoped(permissions = {"targets:read", "unifiedlogs:delete"})
     @Blocking
     @DELETE
     public void deleteUnifiedLog(@RestPath String jvmId, @RestPath String logId) {
@@ -149,10 +136,7 @@ public class UnifiedLogs {
     }
 
     @Path("/{logId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "unifiedlogs:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"unifiedlogs:write"})
+    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
     @Blocking
     @PATCH
     @Consumes("application/json")

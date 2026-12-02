@@ -24,15 +24,21 @@ import java.lang.annotation.Target;
  * Marks a JAX-RS resource method as addressing a single live target identified by a jvmId (or, with
  * {@link #pathParamType()} set to {@link PathParamType#TARGET_ID}, a stable target database ID)
  * path parameter. The {@link TargetScopedRequestFilter} intercepts the request before the handler
- * runs, resolves the namespace for the referenced target, and checks each declared permission in
- * that namespace, aborting the request with {@code 403 Forbidden} if any check fails.
+ * runs and checks each declared permission, aborting the request with {@code 403 Forbidden} if any
+ * check fails.
  *
  * <p>Applied to single-resource endpoints (not aggregate listings — see {@link
  * AuthorizationFiltered} for those) that carry a path parameter resolvable to a single target's
  * namespace.
  *
- * <p>In {@link RbacMode#PERMISSIVE} and {@link RbacMode#BASIC} modes the filter is a no-op and the
- * request proceeds to the handler unmodified.
+ * <p>{@code @TargetScoped} is this annotation's sole permission marker: these endpoints must not
+ * also carry {@code @PermissionsAllowed}, which would otherwise perform a redundant,
+ * non-namespace-aware check against the same permission strings (enforced by an ArchUnit rule). In
+ * {@link RbacMode#OPENSHIFT} mode the filter resolves the referenced target's namespace and checks
+ * each permission there; in {@link RbacMode#BASIC} mode, where there is no per-namespace concept,
+ * it instead performs the equivalent flat, installation-namespace-scoped check itself. In {@link
+ * RbacMode#PERMISSIVE} mode the filter is a no-op and the request proceeds to the handler
+ * unmodified.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

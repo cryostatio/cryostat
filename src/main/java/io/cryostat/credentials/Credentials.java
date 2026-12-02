@@ -109,12 +109,9 @@ public class Credentials {
 
     @POST
     @Blocking
-    @PermissionsAllowed(
-            value = {"targets:read", "credentials:read"},
-            inclusive = true)
     @Path("/test/{targetId}")
     @TargetScoped(
-            permissions = {"credentials:read"},
+            permissions = {"targets:read", "credentials:read"},
             pathParam = "targetId",
             pathParamType = PathParamType.TARGET_ID)
     @Operation(

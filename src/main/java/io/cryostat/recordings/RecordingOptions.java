@@ -30,7 +30,6 @@ import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 
-import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -53,10 +52,7 @@ public class RecordingOptions {
 
     @GET
     @Blocking
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:read"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:read"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:read"})
     @Operation(
             summary = "Get the current set of options for the specified target",
             description =
@@ -75,10 +71,7 @@ public class RecordingOptions {
 
     @PATCH
     @Blocking
-    @PermissionsAllowed(
-            value = {"targets:read", "activerecordings:write"},
-            inclusive = true)
-    @TargetScoped(permissions = {"activerecordings:write"})
+    @TargetScoped(permissions = {"targets:read", "activerecordings:write"})
     @Operation(
             summary = "Update the recording options for the specified target",
             description =
