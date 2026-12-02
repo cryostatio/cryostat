@@ -1246,7 +1246,10 @@ public class RecordingHelper {
     }
 
     public Optional<Metadata> getArchivedRecordingMetadata(String jvmId, String filename) {
-        return getArchivedRecordingMetadata(archivedRecordingKey(jvmId, filename));
+        if (storageMode() == ArchivedRecordingMetadataService.StorageMode.BUCKET) {
+            return getArchivedRecordingMetadata(archivedRecordingKey(jvmId, filename));
+        }
+        return getArchivedRecordingMetadata(archivedRecordingStorageKey(jvmId, filename));
     }
 
     public Optional<Metadata> getArchivedRecordingMetadata(String storageKey) {
@@ -1301,7 +1304,7 @@ public class RecordingHelper {
         return archivedRecordingKey(pair.getKey(), pair.getValue());
     }
 
-    private String archivedRecordingStorageKey(String jvmId, String filename) {
+    public String archivedRecordingStorageKey(String jvmId, String filename) {
         String dir =
                 storageConfig
                         .getStorageInfo(ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS)
@@ -1351,7 +1354,8 @@ public class RecordingHelper {
     }
 
     public InputStream getArchivedRecordingStream(String encodedKey) {
-        String key = new String(base64Url.decode(encodedKey), StandardCharsets.UTF_8);
+        Pair<String, String> pair = decodedKey(encodedKey);
+        String key = archivedRecordingStorageKey(pair.getKey(), pair.getValue());
         String archiveBucket =
                 storageConfig.getBucketName(
                         ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
@@ -1390,7 +1394,7 @@ public class RecordingHelper {
     }
 
     public HeadObjectResponse assertArchivedRecordingExists(String jvmId, String filename) {
-        var key = archivedRecordingKey(jvmId, filename);
+        var key = archivedRecordingStorageKey(jvmId, filename);
         String archiveBucket =
                 storageConfig.getBucketName(
                         ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
@@ -1411,7 +1415,7 @@ public class RecordingHelper {
         var metadata = getArchivedRecordingMetadata(jvmId, filename).orElseGet(Metadata::empty);
         var target = Target.getTargetByJvmId(jvmId);
 
-        var key = archivedRecordingKey(jvmId, filename);
+        var key = archivedRecordingStorageKey(jvmId, filename);
         String archiveBucket =
                 storageConfig.getBucketName(
                         ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
@@ -1578,7 +1582,7 @@ public class RecordingHelper {
                             .map(UUID::fromString)
                             .orElse(null);
             Metadata resolvedMetadata = new Metadata(labels);
-            String key = archivedRecordingKey(jvmId, filename);
+            String key = archivedRecordingStorageKey(jvmId, filename);
             String archiveBucket =
                     storageConfig.getBucketName(
                             ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
@@ -1656,7 +1660,7 @@ public class RecordingHelper {
         Map<String, String> labels = new HashMap<>(metadata.labels());
         labels.put("jvmId", jvmId);
         Metadata resolvedMetadata = new Metadata(labels);
-        String key = archivedRecordingKey(jvmId, filename);
+        String key = archivedRecordingStorageKey(jvmId, filename);
         String archiveBucket =
                 storageConfig.getBucketName(
                         ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
@@ -1796,12 +1800,12 @@ public class RecordingHelper {
 
     public ArchivedRecording updateArchivedRecordingMetadata(
             String jvmId, String filename, Map<String, String> updatedLabels) throws IOException {
-        String key = archivedRecordingKey(jvmId, filename);
-        Optional<Metadata> existingMetadataOpt = getArchivedRecordingMetadata(key);
+        Optional<Metadata> existingMetadataOpt = getArchivedRecordingMetadata(jvmId, filename);
 
         if (existingMetadataOpt.isEmpty()) {
             throw new NotFoundException(
-                    "Could not find metadata for archived recording with key: " + key);
+                    "Could not find metadata for archived recording with key: "
+                            + archivedRecordingKey(jvmId, filename));
         }
 
         Metadata updatedMetadata = new Metadata(updatedLabels);
@@ -1811,6 +1815,7 @@ public class RecordingHelper {
 
         switch (storageMode()) {
             case TAGGING:
+                String key = archivedRecordingStorageKey(jvmId, filename);
                 Tagging tagging = createMetadataTagging(updatedMetadata);
                 storage.putObjectTagging(
                         PutObjectTaggingRequest.builder()
@@ -1892,7 +1897,7 @@ public class RecordingHelper {
             GetObjectRequest getRequest =
                     GetObjectRequest.builder()
                             .bucket(archiveBucket)
-                            .key(archivedRecordingKey(key))
+                            .key(archivedRecordingStorageKey(key.getKey(), key.getValue()))
                             .build();
             return uploadToJFRDatasource(storage.getObject(getRequest));
         }
@@ -1933,7 +1938,7 @@ public class RecordingHelper {
         GetObjectRequest getRequest =
                 GetObjectRequest.builder()
                         .bucket(archiveBucket)
-                        .key(RecordingHelper.archivedRecordingKey(Pair.of(jvmId, filename)))
+                        .key(archivedRecordingStorageKey(jvmId, filename))
                         .build();
         GetObjectPresignRequest presignRequest =
                 GetObjectPresignRequest.builder()

@@ -60,7 +60,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
     @InjectSpy BucketedArchivedRecordingMetadataService service;
     @InjectSpy S3Client storage;
 
-    @ConfigProperty(name = "storage.buckets.archives.name")
+    @ConfigProperty(name = "storage.buckets.archived-recordings.name")
     String archivesBucket;
 
     @Test
@@ -350,7 +350,9 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
                 // This is expected to rethrow the original exception, in this case
                 // the runtime exception we initially threw.
-                var key = RecordingHelper.archivedRecordingKey(selfJvmId, recordingFile.toString());
+                var key =
+                        recordingHelper.archivedRecordingStorageKey(
+                                selfJvmId, recordingFile.toString());
                 DeleteObjectRequest requestBuilder =
                         DeleteObjectRequest.builder().bucket(archivesBucket).key(key).build();
                 assertThrows(

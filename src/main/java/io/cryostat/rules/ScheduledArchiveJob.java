@@ -168,7 +168,7 @@ class ScheduledArchiveJob implements Job {
             for (var obj : toPrune) {
                 String path = obj.key().strip();
                 String[] parts = path.split("/");
-                String filename = parts[1];
+                String filename = parts[2];
                 QuarkusTransaction.joiningExisting()
                         .call(
                                 () -> {

@@ -526,7 +526,7 @@ public class DiagnosticsHelper {
 
     public InputStream getUnifiedLogStream(String encodedKey) {
         Pair<String, String> decodedKey = decodedKey(encodedKey);
-        var key = storageKey(decodedKey);
+        var key = unifiedLogStorageKey(decodedKey.getKey(), decodedKey.getValue());
         String unifiedLogBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.UNIFIED_LOGS);
         GetObjectRequest getRequest =
@@ -879,7 +879,7 @@ public class DiagnosticsHelper {
 
     public InputStream getThreadDumpStream(String encodedKey) {
         Pair<String, String> decodedKey = decodedKey(encodedKey);
-        var key = storageKey(decodedKey);
+        var key = threadDumpStorageKey(decodedKey.getKey(), decodedKey.getValue());
         String threadDumpBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.THREAD_DUMPS);
         GetObjectRequest getRequest =
@@ -893,7 +893,7 @@ public class DiagnosticsHelper {
 
     public InputStream getHeapDumpStream(String encodedKey) {
         Pair<String, String> decodedKey = decodedKey(encodedKey);
-        var key = storageKey(decodedKey);
+        var key = heapDumpStorageKey(decodedKey.getKey(), decodedKey.getValue());
         String heapDumpBucket =
                 storageConfig.getBucketName(ConfigProperties.StorageResourceType.HEAP_DUMPS);
 
