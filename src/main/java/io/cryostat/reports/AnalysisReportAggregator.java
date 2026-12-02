@@ -37,12 +37,8 @@ import io.cryostat.recordings.LongRunningRequestGenerator.ActiveReportCompletion
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportCompletion;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportRequest;
 import io.cryostat.recordings.RecordingHelper;
-import io.cryostat.security.rbac.RbacConfig;
-import io.cryostat.security.rbac.RbacMode;
-import io.cryostat.security.rbac.SecurityContextResolver;
-import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
 import io.cryostat.security.rbac.TargetScoped;
-import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -54,7 +50,6 @@ import io.quarkus.security.PermissionsAllowed;
 import io.quarkus.vertx.ConsumeEvent;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
-import io.vertx.ext.web.RoutingContext;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -90,10 +85,7 @@ public class AnalysisReportAggregator {
     Cache cache;
 
     @Inject RecordingHelper recordingHelper;
-    @Inject SecurityContextResolver securityContextResolver;
-    @Inject UserAuthorizer userAuthorizer;
-    @Inject RoutingContext routingContext;
-    @Inject RbacConfig rbacConfig;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @ConsumeEvent(value = ActiveRecordings.ARCHIVED_RECORDING_CREATED, blocking = true)
     public void onMessage(ArchivedRecording recording) {
@@ -238,11 +230,13 @@ public class AnalysisReportAggregator {
         if (minTargetScore < -1.0 || minTargetScore > 100.0) {
             throw new BadRequestException();
         }
-        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
         var multis =
                 cache.as(CaffeineCache.class).keySet().stream()
                         .map(k -> (String) k)
-                        .filter(jvmId -> isAuthorizedForJvmId(jvmId, rawToken))
+                        .filter(
+                                jvmId ->
+                                        namespaceAuthorizationHelper.isAuthorizedForJvmId(
+                                                jvmId, "reports", "read"))
                         .map(
                                 jvmId ->
                                         Multi.createFrom()
@@ -257,22 +251,6 @@ public class AnalysisReportAggregator {
                                                 .map(this::stringify))
                         .toList();
         return Multi.createBy().concatenating().streams(multis);
-    }
-
-    /**
-     * Returns whether the caller holds {@code reports:read} in the namespace resolved for {@code
-     * jvmId}, used to filter the multi-target scrape down to the slice the caller is authorized to
-     * see. A no-op (always {@code true}) outside {@link RbacMode#OPENSHIFT}, matching the
-     * short-circuit convention used by {@link
-     * io.cryostat.security.rbac.AuthorizationFilteredResponseFilter} and {@link
-     * io.cryostat.security.rbac.TargetScopedRequestFilter}.
-     */
-    boolean isAuthorizedForJvmId(String jvmId, String rawToken) {
-        if (rbacConfig.mode() != RbacMode.OPENSHIFT) {
-            return true;
-        }
-        String namespace = securityContextResolver.resolveNamespace(jvmId);
-        return userAuthorizer.isAuthorized("reports", "read", namespace, rawToken);
     }
 
     @GET

@@ -24,6 +24,8 @@ import io.smallrye.mutiny.TimeoutException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
+
+import org.apache.commons.lang3.StringUtils;
 import org.jboss.logging.Logger;
 
 /**
@@ -97,6 +99,18 @@ public class UserAuthorizer {
     public boolean isAuthorized(String resource, String action, String namespace, String rawToken) {
         if (rbacConfig.mode() != RbacMode.OPENSHIFT) {
             return true;
+        }
+        if (StringUtils.isEmpty(resource)) {
+            return false;
+        }
+        if (StringUtils.isEmpty(action)) {
+            return false;
+        }
+        if (StringUtils.isEmpty(namespace)) {
+            return false;
+        }
+        if (StringUtils.isEmpty(rawToken)) {
+            return false;
         }
         var mapping = permissionMapper.resolve(resource + ":" + action);
         if (mapping.isEmpty()) {
