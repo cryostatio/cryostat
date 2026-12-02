@@ -24,7 +24,6 @@ import io.smallrye.mutiny.TimeoutException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
-
 import org.apache.commons.lang3.StringUtils;
 import org.jboss.logging.Logger;
 

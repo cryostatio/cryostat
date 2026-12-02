@@ -47,7 +47,9 @@ import io.cryostat.recordings.ActiveRecording;
 import io.cryostat.recordings.ArchivedRecordings.ArchivedRecording;
 import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.reports.AnalysisReportAggregator;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
 import io.cryostat.security.rbac.UserAuthorizer;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 import io.cryostat.targets.AgentClient.AsyncProfile;
 import io.cryostat.targets.Target;
@@ -89,6 +91,7 @@ public class TargetNodes {
     @Inject EntityManager em;
     @Inject Logger logger;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @Query("targetNodes")
     @RequiresPermission({"targets:read", "discoverynodes:read"})
@@ -135,12 +138,21 @@ public class TargetNodes {
                                     });
                             return nodes.stream()
                                     .filter(n -> filter == null ? true : filter.test(n))
+                                    .filter(
+                                            n ->
+                                                    n.target == null
+                                                            || namespaceAuthorizationHelper
+                                                                    .isAuthorizedForJvmId(
+                                                                            n.target.jvmId,
+                                                                            "targets",
+                                                                            "read"))
                                     .toList();
                         });
     }
 
     @Transactional
     @RequiresPermission({"targets:read", "activerecordings:read"})
+    @NamespaceScoped
     @Description("Retrieve a list of active recordings currently available on the target")
     public ActiveRecordings activeRecordings(
             @Source Target target, @Nullable ActiveRecordingsFilter filter) {
@@ -157,6 +169,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission({"targets:read", "archivedrecordings:read"})
+    @NamespaceScoped
     @Description("Retrieve a list of archived recordings belonging to the target")
     public ArchivedRecordings archivedRecordings(
             @Source Target target, @Nullable ArchivedRecordingsFilter filter) {
@@ -173,6 +186,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission({"targets:read", "asyncprofiler:read"})
+    @NamespaceScoped
     @Description("Retrieve a list of async profiles belonging to the target")
     public AsyncProfiles asyncProfiles(
             @Source Target target, @Nullable AsyncProfilerFilter filter) {
@@ -187,6 +201,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission({"targets:read", "threaddumps:read"})
+    @NamespaceScoped
     @Description("Retrieve a list of thread dumps belonging to the target")
     public ThreadDumps threadDumps(@Source Target target, @Nullable ThreadDumpsFilter filter) {
         var fTarget = Target.getTargetById(target.id);
@@ -202,6 +217,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission({"targets:read", "heapdumps:read"})
+    @NamespaceScoped
     @Description("Retrieve a list of heap dumps belonging to the target")
     public HeapDumps heapDumps(@Source Target target, @Nullable HeapDumpsFilter filter) {
         var fTarget = Target.getTargetById(target.id);
@@ -217,6 +233,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission({"targets:read", "unifiedlogs:read"})
+    @NamespaceScoped
     @Description("Retrieve a list of unified logs belonging to the target")
     public UnifiedLogs unifiedLogs(
             @Source Target target, @Nullable UnifiedLogsGraphQL.UnifiedLogsFilter filter) {
@@ -233,6 +250,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission({"targets:read", "reports:read"})
+    @NamespaceScoped
     @Description(
             """
             Retrieve an automated analysis report from the selected target(s). If there is no report currently
@@ -266,6 +284,7 @@ public class TargetNodes {
 
     @Transactional
     @RequiresPermission("targets:read")
+    @NamespaceScoped
     @Description("Get the active and archived recordings belonging to this target")
     public Recordings recordings(@Source Target target, Context context) throws Exception {
         var fTarget = Target.getTargetById(target.id);
@@ -308,6 +327,7 @@ public class TargetNodes {
     }
 
     @RequiresPermission("targets:read")
+    @NamespaceScoped
     @Description("Get live MBean metrics snapshot from the specified Target")
     public MBeanMetrics mbeanMetrics(@Source Target target) {
         var fTarget = Target.getTargetById(target.id);

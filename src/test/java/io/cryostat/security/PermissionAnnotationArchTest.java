@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 import io.cryostat.security.rbac.AccessorType;
 import io.cryostat.security.rbac.AuthorizationFiltered;
 import io.cryostat.security.rbac.TargetScoped;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -195,6 +196,22 @@ public class PermissionAnnotationArchTest {
                     .as(
                             "@TargetScoped methods should declare only well-formed"
                                     + " \"resource:verb\" permission strings");
+
+    /**
+     * {@code @NamespaceScoped} is a pure marker with no permission list of its own — it reuses
+     * whatever permissions are declared via {@code @RequiresPermission} on the same method or its
+     * declaring class. A {@code @NamespaceScoped} method with no {@code @RequiresPermission}
+     * anywhere would have nothing to check and is always a configuration mistake.
+     */
+    @ArchTest
+    static final ArchRule NAMESPACE_SCOPED_METHODS_HAVE_REQUIRES_PERMISSION =
+            methods()
+                    .that()
+                    .areAnnotatedWith(NamespaceScoped.class)
+                    .should(haveRequiresPermissionOnMethodOrDeclaringClass())
+                    .as(
+                            "@NamespaceScoped methods should also carry @RequiresPermission, either"
+                                    + " on the method itself or on its declaring class");
 
     /**
      * Server-scoped resource classes (credentials, automated rules, match expressions, event
@@ -413,6 +430,27 @@ public class PermissionAnnotationArchTest {
                                                         + " resource and verb",
                                                 method.getFullName(), permission)));
                     }
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaMethod> haveRequiresPermissionOnMethodOrDeclaringClass() {
+        return new ArchCondition<>("have @RequiresPermission on the method or declaring class") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                boolean hasRequiresPermission =
+                        method.isAnnotatedWith(RequiresPermission.class)
+                                || method.getOwner().isAnnotatedWith(RequiresPermission.class);
+                if (!hasRequiresPermission) {
+                    events.add(
+                            SimpleConditionEvent.violated(
+                                    method,
+                                    String.format(
+                                            "Method %s is annotated @NamespaceScoped but neither it"
+                                                    + " nor its declaring class carries"
+                                                    + " @RequiresPermission",
+                                            method.getFullName())));
                 }
             }
         };

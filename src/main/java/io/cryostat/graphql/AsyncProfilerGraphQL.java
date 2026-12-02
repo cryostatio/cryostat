@@ -25,6 +25,7 @@ import io.cryostat.ConfigProperties;
 import io.cryostat.asyncprofiler.AsyncProfilerHelper;
 import io.cryostat.discovery.DiscoveryNode;
 import io.cryostat.graphql.RootNode.DiscoveryNodeFilter;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 import io.cryostat.targets.AgentClient.AsyncProfile;
 
@@ -41,6 +42,7 @@ import org.eclipse.microprofile.graphql.NonNull;
 public class AsyncProfilerGraphQL {
 
     @Inject AsyncProfilerHelper helper;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @ConfigProperty(name = ConfigProperties.CONNECTIONS_FAILED_TIMEOUT)
     Duration connectionFailedTimeout;
@@ -65,6 +67,10 @@ public class AsyncProfilerGraphQL {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "asyncprofiler", "write"))
                         .toList();
         Duration targetDuration = Duration.ofSeconds(duration);
         var profileIds = new ArrayList<String>();
@@ -91,6 +97,10 @@ public class AsyncProfilerGraphQL {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "asyncprofiler", "delete"))
                         .toList();
         var deleted = new ArrayList<AsyncProfile>();
         for (var t : list) {
