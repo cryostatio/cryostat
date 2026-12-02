@@ -47,8 +47,9 @@ import org.jboss.logging.Logger;
  *   <li>Retains the item only if all checks pass.
  * </ol>
  *
- * <p>The filter is a no-op in {@link RbacMode#PERMISSIVE} and {@link RbacMode#BASIC} modes, because
- * {@link UserAuthorizer#isAuthorized} short-circuits to {@code true} in those modes.
+ * <p>The filter is a no-op in {@link RbacMode#PERMISSIVE} and {@link RbacMode#BASIC} modes: it
+ * returns immediately, before resolving any per-item namespace, leaving the response collection
+ * unfiltered.
  */
 @Provider
 public class AuthorizationFilteredResponseFilter implements ContainerResponseFilter {
@@ -58,6 +59,7 @@ public class AuthorizationFilteredResponseFilter implements ContainerResponseFil
     @Inject UserAuthorizer userAuthorizer;
     @Inject SecurityContextResolver securityContextResolver;
     @Inject RoutingContext routingContext;
+    @Inject RbacConfig rbacConfig;
     @Inject Logger logger;
 
     @Override
@@ -90,6 +92,13 @@ public class AuthorizationFilteredResponseFilter implements ContainerResponseFil
                 method.getDeclaringClass().getSimpleName(),
                 method.getName(),
                 String.join(",", annotation.permissions()));
+        if (rbacConfig.mode() != RbacMode.OPENSHIFT) {
+            logger.debugf(
+                    "AuthorizationFilteredResponseFilter: RBAC mode is %s, skipping"
+                            + " per-item filtering",
+                    rbacConfig.mode());
+            return;
+        }
         String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
         if (StringUtils.isBlank(rawToken)) {
             logger.debugf(
