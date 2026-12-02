@@ -151,6 +151,24 @@ public class PermissionAnnotationArchTest {
                                     + " should use AccessorType.METHOD");
 
     /**
+     * {@code @AuthorizationFiltered#permissions()} entries must be well-formed {@code
+     * "resource:verb"} strings. The response filter parses each entry by splitting on the first
+     * {@code :}; a malformed entry (missing colon, empty resource, or empty verb) is silently
+     * skipped by the filter at runtime, which fails open (the permission check is treated as
+     * satisfied) rather than denying the item. This rule catches malformed entries at build time
+     * instead.
+     */
+    @ArchTest
+    static final ArchRule AUTHORIZATION_FILTERED_PERMISSIONS_ARE_WELL_FORMED =
+            methods()
+                    .that()
+                    .areAnnotatedWith(AuthorizationFiltered.class)
+                    .should(haveWellFormedAuthorizationFilteredPermissions())
+                    .as(
+                            "@AuthorizationFiltered methods should declare only well-formed"
+                                    + " \"resource:verb\" permission strings");
+
+    /**
      * Server-scoped resource classes (credentials, automated rules, match expressions, event
      * templates, JMC agent probe templates) have no target to resolve a namespace from, so they
      * must never be annotated with {@code @AuthorizationFiltered} — that mechanism is reserved for
@@ -342,6 +360,32 @@ public class PermissionAnnotationArchTest {
                                                     + " fields private at build time, use"
                                                     + " AccessorType.METHOD instead",
                                             method.getFullName(), elementClass.getSimpleName())));
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaMethod> haveWellFormedAuthorizationFilteredPermissions() {
+        return new ArchCondition<>("declare only well-formed \"resource:verb\" permissions") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                AuthorizationFiltered annotation =
+                        method.getAnnotationOfType(AuthorizationFiltered.class);
+                for (String permission : annotation.permissions()) {
+                    int colon = permission == null ? -1 : permission.indexOf(':');
+                    String resource = colon < 0 ? "" : permission.substring(0, colon);
+                    String verb = colon < 0 ? "" : permission.substring(colon + 1);
+                    if (colon < 0 || resource.isEmpty() || verb.isEmpty()) {
+                        events.add(
+                                SimpleConditionEvent.violated(
+                                        method,
+                                        String.format(
+                                                "Method %s declares malformed"
+                                                        + " @AuthorizationFiltered permission '%s';"
+                                                        + " expected \"resource:verb\" with"
+                                                        + " non-empty resource and verb",
+                                                method.getFullName(), permission)));
+                    }
                 }
             }
         };
