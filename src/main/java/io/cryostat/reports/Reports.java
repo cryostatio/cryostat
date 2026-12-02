@@ -35,6 +35,8 @@ import io.cryostat.recordings.LongRunningRequestGenerator.ActiveReportRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchiveRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportRequest;
 import io.cryostat.recordings.RecordingHelper;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
 import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
@@ -44,6 +46,7 @@ import io.smallrye.common.annotation.Blocking;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.vertx.core.http.HttpServerResponse;
+import io.vertx.ext.web.RoutingContext;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -87,6 +90,8 @@ public class Reports {
     @Inject AnalysisReportAggregator reportAggregator;
     @Inject EventBus bus;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject RoutingContext routingContext;
     @Inject Logger logger;
 
     @GET
@@ -124,6 +129,10 @@ public class Reports {
             @RestPath String encodedKey,
             @QueryParam("filter") @DefaultValue("") String filter) {
         var pair = helper.decodedKey(encodedKey);
+
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(pair.getKey());
+        userAuthorizer.assertAuthorized("reports", "read", namespace, rawToken);
 
         // Check if we have a cached result already for this report
         if (reportsService.keyExists(pair.getKey(), pair.getValue())) {

@@ -27,11 +27,15 @@ import io.cryostat.ConfigProperties;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.security.rbac.AccessorType;
 import io.cryostat.security.rbac.AuthorizationFiltered;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.TargetConnectionManager;
 import io.cryostat.util.HttpMimeType;
 
 import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
+import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -69,6 +73,9 @@ public class ThreadDumpEndpoint {
     Optional<String> externalStorageUrl;
 
     @Inject DiagnosticsHelper helper;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject UserAuthorizer userAuthorizer;
+    @Inject RoutingContext routingContext;
 
     @PermissionsAllowed(value = "threaddumps:read", inclusive = true)
     @AuthorizationFiltered(
@@ -116,6 +123,9 @@ public class ThreadDumpEndpoint {
         Pair<String, String> decodedKey = helper.decodedKey(encodedKey);
         log.tracev("Handling download Request for key: {0}", decodedKey);
         log.tracev("Handling download Request for query: {0}", filename);
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(decodedKey.getLeft());
+        userAuthorizer.assertAuthorized("threaddumps", "read", namespace, rawToken);
         String key = helper.storageKey(decodedKey);
         storage.headObject(HeadObjectRequest.builder().bucket(threadDumpsBucket).key(key).build())
                 .sdkHttpResponse();

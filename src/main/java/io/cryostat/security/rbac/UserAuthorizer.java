@@ -123,4 +123,27 @@ public class UserAuthorizer {
                     return Boolean.TRUE.equals(result.getStatus().getAllowed());
                 });
     }
+
+    /**
+     * Asserts that the caller identified by {@code rawToken} holds the named permission in the
+     * specified {@code namespace}, throwing rather than returning a boolean.
+     *
+     * <p>Equivalent to calling {@link #isAuthorized(String, String, String, String)} and throwing a
+     * {@link ForbiddenException} on denial. Intended for single-resource handlers that resolve a
+     * namespace in-handler (e.g. by decoding a storage key or looking up an entity's associated
+     * target) rather than through a request filter.
+     *
+     * @param resource the resource part of the permission, e.g. {@code archivedrecordings}
+     * @param action the action part of the permission, e.g. {@code read}
+     * @param namespace the Kubernetes namespace in which to scope the SSAR; empty for
+     *     cluster-scoped
+     * @param rawToken the caller's raw bearer token
+     * @throws ForbiddenException if the mode is OPENSHIFT and the permission is denied
+     */
+    public void assertAuthorized(
+            String resource, String action, String namespace, String rawToken) {
+        if (!isAuthorized(resource, action, namespace, rawToken)) {
+            throw new ForbiddenException(resource + ":" + action);
+        }
+    }
 }
