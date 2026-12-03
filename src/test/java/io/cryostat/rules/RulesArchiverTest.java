@@ -34,7 +34,6 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.vertx.core.json.JsonObject;
-import jakarta.websocket.DeploymentException;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -81,8 +80,7 @@ public class RulesArchiverTest extends AbstractTransactionalTestBase {
     }
 
     @Test
-    public void test()
-            throws TimeoutException, InterruptedException, IOException, DeploymentException {
+    public void test() throws TimeoutException, InterruptedException, IOException {
         int id = defineSelfCustomTarget();
 
         given().log()
@@ -186,7 +184,7 @@ public class RulesArchiverTest extends AbstractTransactionalTestBase {
      */
     @Test
     public void testArchivingContinuesAfterRuleRecordingIsRecreated()
-            throws TimeoutException, InterruptedException, IOException, DeploymentException {
+            throws TimeoutException, InterruptedException, IOException {
         int id = defineSelfCustomTarget();
         String recordingName = String.format("auto_%s", RULE_NAME);
 

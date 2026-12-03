@@ -31,7 +31,6 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.common.http.TestHTTPEndpoint;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
-import jakarta.websocket.DeploymentException;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 
@@ -59,8 +58,7 @@ public class ThreadDumpsTest extends AbstractTransactionalTestBase {
     }
 
     @Test
-    public void testCreate()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    public void testCreate() throws InterruptedException, IOException, TimeoutException {
         final int targetId = defineSelfCustomTarget();
         final String[] jobId = new String[1];
         final String[] threadDumpId = new String[1];
@@ -119,8 +117,7 @@ public class ThreadDumpsTest extends AbstractTransactionalTestBase {
     }
 
     @Test
-    public void testCreateAndList()
-            throws IOException, DeploymentException, InterruptedException, TimeoutException {
+    public void testCreateAndList() throws IOException, InterruptedException, TimeoutException {
         // Check that creating a thread dump works as expected
         final int targetId = defineSelfCustomTarget();
         final String[] jobId = new String[1];
@@ -208,8 +205,7 @@ public class ThreadDumpsTest extends AbstractTransactionalTestBase {
     }
 
     @Test
-    public void testCreateAndDelete()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    public void testCreateAndDelete() throws InterruptedException, IOException, TimeoutException {
         int id = defineSelfCustomTarget();
         Executors.newSingleThreadScheduledExecutor()
                 .schedule(

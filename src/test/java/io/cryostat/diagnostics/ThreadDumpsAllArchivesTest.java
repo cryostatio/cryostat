@@ -32,7 +32,6 @@ import io.quarkus.test.common.http.TestHTTPEndpoint;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
-import jakarta.websocket.DeploymentException;
 import org.hamcrest.Matchers;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
@@ -62,7 +61,7 @@ public class ThreadDumpsAllArchivesTest extends AbstractTransactionalTestBase {
 
     @Test
     public void testCreateListAndDelete()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+            throws InterruptedException, IOException, TimeoutException {
         int id = defineSelfCustomTarget();
         Executors.newSingleThreadScheduledExecutor()
                 .schedule(
