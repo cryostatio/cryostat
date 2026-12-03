@@ -33,12 +33,12 @@ import io.cryostat.util.HttpStatusCodeIdentifier;
 import io.cryostat.util.WebSocketTestClient;
 
 import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.websockets.next.BasicWebSocketConnector;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import io.vertx.core.json.JsonObject;
 import jakarta.inject.Inject;
-import jakarta.websocket.DeploymentException;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.AfterAll;
@@ -82,17 +82,14 @@ public abstract class AbstractTestBase {
     protected String selfJvmId = "";
     protected int selfRecordingId = -1;
 
+    @Inject BasicWebSocketConnector wsConnector;
     protected static WebSocketTestClient webSocketClient;
 
     @BeforeEach
     void setupTestBase()
-            throws InterruptedException,
-                    SchedulerException,
-                    IOException,
-                    DeploymentException,
-                    TimeoutException {
+            throws InterruptedException, SchedulerException, IOException, TimeoutException {
         if (webSocketClient == null) {
-            webSocketClient = new WebSocketTestClient(wsUri);
+            webSocketClient = new WebSocketTestClient(wsUri, wsConnector);
         }
         if (!webSocketClient.isConnected()) {
             webSocketClient.connect();

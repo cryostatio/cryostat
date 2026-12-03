@@ -25,7 +25,6 @@ import io.cryostat.resources.S3StorageResource;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import jakarta.websocket.DeploymentException;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
@@ -81,8 +80,7 @@ public class GraphQlReportsTest extends AbstractGraphQLTestBase {
     }
 
     @Test
-    void testTargetReportWithSource()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    void testTargetReportWithSource() throws InterruptedException, IOException, TimeoutException {
         int targetId = defineSelfCustomTarget();
         try {
             startSelfRecording(

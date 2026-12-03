@@ -27,7 +27,6 @@ import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import io.vertx.core.json.JsonObject;
 import jakarta.inject.Inject;
-import jakarta.websocket.DeploymentException;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
@@ -149,8 +148,7 @@ public abstract class AbstractReportsTest extends AbstractTransactionalTestBase 
     }
 
     @Test
-    void testGetTargetReport()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    void testGetTargetReport() throws InterruptedException, IOException, TimeoutException {
         startSelfRecording("targetAnalysisReportRecording", TEMPLATE_CONTINUOUS);
 
         String archiveJobId =
@@ -240,8 +238,7 @@ public abstract class AbstractReportsTest extends AbstractTransactionalTestBase 
     }
 
     @Test
-    void testArchiveAndGetReportByUrl()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    void testArchiveAndGetReportByUrl() throws InterruptedException, IOException, TimeoutException {
         JsonPath activeRecording =
                 startSelfRecording("archivedRecordingsTestReportsURL", TEMPLATE_CONTINUOUS);
 

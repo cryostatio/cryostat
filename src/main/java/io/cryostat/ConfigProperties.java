@@ -80,6 +80,7 @@ public class ConfigProperties {
     public static final String DISCOVERY_PLUGINS_PING_STARTUP_GRACE_PERIOD_MS =
             "cryostat.discovery.plugins.ping.startup-grace-period-ms";
 
+    public static final String WEBSOCKET_SEND_TIMEOUT = "cryostat.websocket.send.timeout";
     public static final String CONNECTIONS_TTL = "cryostat.connections.ttl";
     public static final String CONNECTIONS_FAILED_BACKOFF = "cryostat.connections.failed-backoff";
     public static final String CONNECTIONS_FAILED_TIMEOUT = "cryostat.connections.failed-timeout";

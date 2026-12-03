@@ -35,7 +35,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.vertx.core.MultiMap;
 import io.vertx.core.json.JsonObject;
-import jakarta.websocket.DeploymentException;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
@@ -137,11 +136,7 @@ public class AgentWorkflowTest extends AgentTestBase {
 
     @Test
     void testGetAgentTargetReport()
-            throws InterruptedException,
-                    IOException,
-                    DeploymentException,
-                    ExecutionException,
-                    TimeoutException {
+            throws InterruptedException, IOException, ExecutionException, TimeoutException {
         long targetId = target.id();
         String archivedRecordingName = null;
         long recordingId = -1;

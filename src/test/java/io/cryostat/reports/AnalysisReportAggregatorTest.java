@@ -30,7 +30,6 @@ import io.quarkus.test.common.http.TestHTTPEndpoint;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
-import jakarta.websocket.DeploymentException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
@@ -53,8 +52,7 @@ public class AnalysisReportAggregatorTest extends AbstractTransactionalTestBase 
     }
 
     @Test
-    void testScrapeAll()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    void testScrapeAll() throws InterruptedException, IOException, TimeoutException {
         defineSelfCustomTarget();
         startSelfRecording(
                 "analysisReportAggregatorAll",
@@ -120,8 +118,7 @@ public class AnalysisReportAggregatorTest extends AbstractTransactionalTestBase 
     }
 
     @Test
-    void testScrapeSingle()
-            throws InterruptedException, IOException, DeploymentException, TimeoutException {
+    void testScrapeSingle() throws InterruptedException, IOException, TimeoutException {
         int targetId = defineSelfCustomTarget();
         var recording =
                 startSelfRecording(

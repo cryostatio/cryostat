@@ -15,23 +15,26 @@
  */
 package io.cryostat.ws;
 
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CopyOnWriteArraySet;
 
-import io.quarkus.scheduler.Scheduled;
+import io.cryostat.ConfigProperties;
+
 import io.quarkus.vertx.ConsumeEvent;
+import io.quarkus.websockets.next.CloseReason;
+import io.quarkus.websockets.next.HandshakeRequest;
+import io.quarkus.websockets.next.OnBinaryMessage;
+import io.quarkus.websockets.next.OnClose;
+import io.quarkus.websockets.next.OnError;
+import io.quarkus.websockets.next.OnOpen;
+import io.quarkus.websockets.next.OnTextMessage;
+import io.quarkus.websockets.next.OpenConnections;
+import io.quarkus.websockets.next.WebSocket;
+import io.quarkus.websockets.next.WebSocketConnection;
+import io.vertx.core.buffer.Buffer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.websocket.OnClose;
-import jakarta.websocket.OnError;
-import jakarta.websocket.OnMessage;
-import jakarta.websocket.OnOpen;
-import jakarta.websocket.Session;
-import jakarta.websocket.server.ServerEndpoint;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -49,51 +52,54 @@ import tools.jackson.databind.ObjectMapper;
  * @see io.cryostat.reports.Reports
  */
 @ApplicationScoped
-@ServerEndpoint("/api/notifications")
+@WebSocket(path = MessagingServer.PATH)
 public class MessagingServer {
 
+    public static final String PATH = "/api/notifications";
     private static final String CLIENT_ACTIVITY_CATEGORY = "WsClientActivity";
-    private static final ByteBuffer PING_MSG =
-            ByteBuffer.wrap("ping".getBytes(StandardCharsets.UTF_8));
 
+    @ConfigProperty(name = ConfigProperties.WEBSOCKET_SEND_TIMEOUT)
+    Duration websocketSendTimeout;
+
+    @Inject OpenConnections connections;
     @Inject ObjectMapper mapper;
     @Inject Logger logger;
-    private final Set<Session> sessions = new CopyOnWriteArraySet<>();
 
     @OnOpen
-    public void onOpen(Session session) throws InterruptedException {
-        logger.debugv("Adding session {0}", session.getId());
-        sessions.add(session);
-        broadcast(new Notification(CLIENT_ACTIVITY_CATEGORY, Map.of(session.getId(), "connected")));
+    public void onOpen(WebSocketConnection connection, HandshakeRequest handshake)
+            throws InterruptedException {
+        logger.debugv("Adding connection {0} from {1}", connection.id(), handshake.remoteAddress());
+        broadcast(new Notification(CLIENT_ACTIVITY_CATEGORY, Map.of(connection.id(), "connected")));
     }
 
     @OnClose
-    public void onClose(Session session) throws InterruptedException {
-        logger.debugv("Removing session {0}", session.getId());
-        sessions.remove(session);
+    public void onClose(WebSocketConnection connection, CloseReason reason)
+            throws InterruptedException {
+        logger.debugv("Removing connection {0}: {1}", connection.id(), reason.getMessage());
         broadcast(
                 new Notification(
-                        CLIENT_ACTIVITY_CATEGORY, Map.of(session.getId(), "disconnected")));
+                        CLIENT_ACTIVITY_CATEGORY, Map.of(connection.id(), "disconnected")));
     }
 
     @OnError
-    public void onError(Session session, Throwable throwable) throws InterruptedException {
-        logger.error("Session error", throwable);
-        try {
-            logger.debugv("Closing session {0}", session.getId());
-            session.close();
-        } catch (IOException ioe) {
-            logger.error("Unable to close session", ioe);
-        }
-        sessions.remove(session);
+    public void onError(WebSocketConnection connection, Throwable throwable)
+            throws InterruptedException {
+        logger.error("WebSocketConnection error", throwable);
+        logger.debugv("Closing connection {0}", connection.id());
+        connection.closeAndAwait();
         broadcast(
                 new Notification(
-                        CLIENT_ACTIVITY_CATEGORY, Map.of(session.getId(), "disconnected")));
+                        CLIENT_ACTIVITY_CATEGORY, Map.of(connection.id(), "disconnected")));
     }
 
-    @OnMessage
-    public void onMessage(Session session, String message) {
-        logger.debugv("{0} message: \"{1}\"", session.getId(), message);
+    @OnTextMessage
+    public void onTextMessage(WebSocketConnection connection, String message) {
+        logger.debugv("{0} text message received: \"{1}\"", connection.id(), message);
+    }
+
+    @OnBinaryMessage
+    public void onBinaryMessage(WebSocketConnection connection, Buffer buf) {
+        logger.debugv("{0} binary message received: \"{1}\"", connection.id(), buf.toJson());
     }
 
     @ConsumeEvent(blocking = true, ordered = true)
@@ -112,27 +118,13 @@ public class MessagingServer {
             return;
         }
         logger.debugv("Broadcasting: {0}", json);
-        sessions.forEach(
-                s ->
-                        s.getAsyncRemote()
-                                .sendText(
-                                        json,
-                                        h -> {
-                                            if (!h.isOK()) {
-                                                logger.warn(h.getException());
-                                            }
-                                        }));
-    }
-
-    @Scheduled(every = "${cryostat.websocket.ping-period:20s}")
-    void pingClients() {
-        sessions.forEach(
-                session -> {
-                    try {
-                        session.getBasicRemote().sendPing(PING_MSG);
-                    } catch (IOException e) {
-                        logger.debug(e);
-                    }
-                });
+        connections.forEach(
+                conn ->
+                        conn.sendText(json)
+                                .ifNoItem()
+                                .after(websocketSendTimeout)
+                                .fail()
+                                .subscribe()
+                                .with(_ -> {}, logger::warn));
     }
 }
