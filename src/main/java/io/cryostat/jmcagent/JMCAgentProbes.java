@@ -35,6 +35,7 @@ import io.cryostat.ws.Notification;
 import io.cryostat.ws.notifications.NotificationPayloads.ProbeTemplateAppliedPayload;
 import io.cryostat.ws.notifications.NotificationPayloads.ProbesRemovedPayload;
 
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
@@ -71,7 +72,10 @@ public class JMCAgentProbes {
 
     @Blocking
     @POST
-    @TargetScoped(permissions = {"targets:read", "jmcagent:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "jmcagent:write"},
+            inclusive = true)
+    @TargetScoped
     @Path("/{probeTemplateName}")
     @Operation(
             summary = "Activate a probe template on the specified target",
@@ -130,7 +134,10 @@ public class JMCAgentProbes {
 
     @Blocking
     @DELETE
-    @TargetScoped(permissions = {"targets:read", "jmcagent:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "jmcagent:write"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "Remove all loaded probes from the specified target")
     public void deleteProbe(@RestPath String jvmId) {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -164,7 +171,10 @@ public class JMCAgentProbes {
 
     @Blocking
     @GET
-    @TargetScoped(permissions = {"targets:read", "jmcagent:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "jmcagent:read"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "List loaded probes on the specified target")
     public List<ProbeResponse> getProbes(@RestPath String jvmId) {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();

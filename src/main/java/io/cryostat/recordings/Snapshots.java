@@ -23,6 +23,7 @@ import io.cryostat.recordings.RecordingHelper.SnapshotCreationException;
 import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -47,7 +48,10 @@ public class Snapshots {
     @POST
     @Blocking
     @Transactional
-    @TargetScoped(permissions = {"targets:read", "activerecordings:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "activerecordings:write"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "Create a JFR Snapshot on the specified target")
     public RestResponse<LinkedRecordingDescriptor> createSnapshot(@RestPath String jvmId)
             throws Exception {

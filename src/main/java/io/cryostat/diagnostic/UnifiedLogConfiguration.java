@@ -24,6 +24,7 @@ import io.cryostat.targets.AgentClient;
 import io.cryostat.targets.Target;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -47,7 +48,10 @@ public class UnifiedLogConfiguration {
     @Inject DiagnosticsHelper helper;
     @Inject Logger log;
 
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:write"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @POST
     public UnifiedLogs.UnifiedLog enableUnifiedLogging(
@@ -89,7 +93,10 @@ public class UnifiedLogConfiguration {
                 target.jvmId, null, null, session.enabledAt / 1000, 0, Metadata.empty());
     }
 
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:write"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @PATCH
     public UnifiedLogs.UnifiedLog reconfigureUnifiedLogging(
@@ -142,7 +149,10 @@ public class UnifiedLogConfiguration {
                 target.jvmId, null, null, System.currentTimeMillis() / 1000, 0, Metadata.empty());
     }
 
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:write"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @DELETE
     public void disableUnifiedLogging(@RestPath String jvmId) {
@@ -168,7 +178,10 @@ public class UnifiedLogConfiguration {
         }
     }
 
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:read"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @GET
     public AgentClient.UnifiedLogStatus unifiedLoggingStatus(@RestPath String jvmId) {

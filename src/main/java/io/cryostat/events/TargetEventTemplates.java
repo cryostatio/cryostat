@@ -26,6 +26,7 @@ import io.cryostat.libcryostat.templates.TemplateType;
 import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -57,7 +58,10 @@ public class TargetEventTemplates {
 
     @GET
     @Blocking
-    @TargetScoped(permissions = {"targets:read", "eventtemplates:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "eventtemplates:read"},
+            inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Retrieve a list of event templates available on the given target",
             description =
@@ -84,7 +88,10 @@ public class TargetEventTemplates {
     @GET
     @Blocking
     @Path("/{templateType}/{templateName}")
-    @TargetScoped(permissions = {"targets:read", "eventtemplates:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "eventtemplates:read"},
+            inclusive = true)
+    @TargetScoped
     @Produces(MediaType.APPLICATION_XML)
     @Operation(
             summary = "Get a specific event template",

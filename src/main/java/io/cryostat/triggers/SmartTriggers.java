@@ -31,6 +31,7 @@ import io.cryostat.ws.Notification;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.quarkus.security.PermissionsAllowed;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -65,7 +66,10 @@ public class SmartTriggers {
 
     @Inject ObjectMapper mapper;
 
-    @TargetScoped(permissions = {"targets:read", "smarttriggers:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "smarttriggers:read"},
+            inclusive = true)
+    @TargetScoped
     @Transactional
     @Produces({MediaType.APPLICATION_JSON})
     @GET
@@ -84,7 +88,10 @@ public class SmartTriggers {
                 uploadFailedTimeout);
     }
 
-    @TargetScoped(permissions = {"targets:read", "smarttriggers:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "smarttriggers:write"},
+            inclusive = true)
+    @TargetScoped
     @Transactional
     @POST
     @Operation(
@@ -118,7 +125,10 @@ public class SmartTriggers {
     }
 
     @Path("/{id}")
-    @TargetScoped(permissions = {"targets:read", "smarttriggers:delete"})
+    @PermissionsAllowed(
+            value = {"targets:read", "smarttriggers:delete"},
+            inclusive = true)
+    @TargetScoped
     @Transactional
     @DELETE
     @Operation(
@@ -151,7 +161,10 @@ public class SmartTriggers {
     }
 
     @Path("/sync")
-    @TargetScoped(permissions = {"targets:read", "activerecordings:read", "activerecordings:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "activerecordings:read", "activerecordings:write"},
+            inclusive = true)
+    @TargetScoped
     @Transactional
     @POST
     public void syncRecordings(@RestPath String jvmId, String body) {

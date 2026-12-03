@@ -23,32 +23,32 @@ import java.lang.annotation.Target;
 /**
  * Marks a JAX-RS resource method as addressing a single live target identified by a jvmId (or, with
  * {@link #pathParamType()} set to {@link PathParamType#TARGET_ID}, a stable target database ID)
- * path parameter. The {@link TargetScopedRequestFilter} intercepts the request before the handler
- * runs and checks each declared permission, aborting the request with {@code 403 Forbidden} if any
- * check fails.
+ * path parameter.
+ *
+ * <p>{@code @TargetScoped} is a pure marker — it declares no permissions of its own. {@link
+ * TargetScopedRequestFilter} reads it, resolves the referenced target's Kubernetes namespace via
+ * {@link SecurityContextResolver}, and stashes the result on the request-scoped {@link
+ * RbacRequestContext}. The actual permission check is still performed by the existing {@code
+ * PermissionsAllowed} Quarkus interceptor machinery, via {@code SecurityIdentity.checkPermission};
+ * {@link SsarAuthorizer}'s permission checker reads {@link
+ * RbacRequestContext#getResolvedNamespace()} to scope that check to the resolved namespace instead
+ * of always using the installation namespace. A method annotated {@code @TargetScoped} must
+ * therefore also carry a {@code PermissionsAllowed} annotation (with {@code inclusive = true})
+ * declaring the permissions to check — this is enforced by an ArchUnit rule.
  *
  * <p>Applied to single-resource endpoints (not aggregate listings — see {@link
  * AuthorizationFiltered} for those) that carry a path parameter resolvable to a single target's
  * namespace.
  *
- * <p>{@code @TargetScoped} is this annotation's sole permission marker: these endpoints must not
- * also carry {@code @PermissionsAllowed}, which would otherwise perform a redundant,
- * non-namespace-aware check against the same permission strings (enforced by an ArchUnit rule). In
- * {@link RbacMode#OPENSHIFT} mode the filter resolves the referenced target's namespace and checks
- * each permission there; in {@link RbacMode#BASIC} mode, where there is no per-namespace concept,
- * it instead performs the equivalent flat, installation-namespace-scoped check itself. In {@link
- * RbacMode#PERMISSIVE} mode the filter is a no-op and the request proceeds to the handler
- * unmodified.
+ * <p>In {@link RbacMode#PERMISSIVE} and {@link RbacMode#BASIC} modes {@link
+ * TargetScopedRequestFilter} is a no-op and the request-scoped namespace is never set, so the
+ * permission check falls back to its mode-appropriate default (no-op, or the flat
+ * installation-namespace check) exactly as it would for any other {@code @PermissionsAllowed}
+ * endpoint.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface TargetScoped {
-
-    /**
-     * The {@code resource:verb} permission strings to check in the request's resolved namespace.
-     * All permissions must be granted for the request to proceed.
-     */
-    String[] permissions();
 
     /**
      * Name of the path parameter carrying the identifier used to resolve the target's namespace.
