@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import io.cryostat.ConfigProperties;
 import io.cryostat.credentials.Credential;
 import io.cryostat.expressions.MatchExpression;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.Annotations;
@@ -255,6 +256,7 @@ public class CustomDiscovery {
     @PermissionsAllowed(
             value = {"customtargets:delete", "targets:delete"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Delete a custom target by JVM ID",
             description =

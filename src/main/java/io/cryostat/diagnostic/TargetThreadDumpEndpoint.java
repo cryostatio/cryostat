@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import io.cryostat.recordings.LongRunningRequestGenerator;
 import io.cryostat.recordings.LongRunningRequestGenerator.ThreadDumpRequest;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.util.ResponseDispatch;
 
@@ -54,6 +55,7 @@ public class TargetThreadDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "threaddumps:write"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @Transactional
     @POST
@@ -84,6 +86,7 @@ public class TargetThreadDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "threaddumps:read"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @Transactional
     @GET
@@ -99,6 +102,7 @@ public class TargetThreadDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "threaddumps:delete"},
             inclusive = true)
+    @TargetScoped
     public void deleteThreadDump(@RestPath String jvmId, @RestPath String threadDumpId) {
         log.tracev("Deleting thread dump with ID: {0}", threadDumpId);
         helper.deleteThreadDump(jvmId, threadDumpId);
@@ -111,6 +115,7 @@ public class TargetThreadDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "threaddumps:read"},
             inclusive = true)
+    @TargetScoped
     public ThreadDumpAnalysis analyzeThreadDump(
             @RestPath String jvmId, @RestPath String threadDumpId) throws IOException {
         return helper.analyzeThreadDump(jvmId, threadDumpId);

@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import io.cryostat.recordings.ActiveRecordings.Metadata;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -56,6 +57,7 @@ public class UnifiedLogs {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:write"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @POST
     public RestResponse<UnifiedLog> pullUnifiedLog(@RestPath String jvmId) throws IOException {
@@ -93,6 +95,7 @@ public class UnifiedLogs {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:read"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @GET
     public List<UnifiedLog> listUnifiedLogs(@RestPath String jvmId) {
@@ -120,6 +123,7 @@ public class UnifiedLogs {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:read"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @GET
     public RestResponse<Object> downloadUnifiedLog(
@@ -137,6 +141,7 @@ public class UnifiedLogs {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:delete"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @DELETE
     public void deleteUnifiedLog(@RestPath String jvmId, @RestPath String logId) {
@@ -147,6 +152,7 @@ public class UnifiedLogs {
     @PermissionsAllowed(
             value = {"targets:read", "unifiedlogs:write"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @PATCH
     @Consumes("application/json")

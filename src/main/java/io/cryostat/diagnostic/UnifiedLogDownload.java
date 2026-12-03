@@ -21,10 +21,14 @@ import java.time.Duration;
 import java.util.Optional;
 
 import io.cryostat.ConfigProperties;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.util.HttpMimeType;
 
 import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
+import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -53,6 +57,9 @@ public class UnifiedLogDownload {
     @Inject S3Presigner presigner;
     @Inject DiagnosticsHelper helper;
     @Inject Logger log;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject UserAuthorizer userAuthorizer;
+    @Inject RoutingContext routingContext;
 
     @ConfigProperty(name = ConfigProperties.AWS_BUCKET_NAME_UNIFIED_LOGS)
     String logsBucket;
@@ -70,6 +77,9 @@ public class UnifiedLogDownload {
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> decodedKey = helper.decodedKey(encodedKey);
         log.tracev("Handling log download Request for key: {0}", decodedKey);
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(decodedKey.getLeft());
+        userAuthorizer.assertAuthorized("unifiedlogs", "read", namespace, rawToken);
         String key = helper.storageKey(decodedKey);
         try {
             storage.headObject(HeadObjectRequest.builder().bucket(logsBucket).key(key).build())

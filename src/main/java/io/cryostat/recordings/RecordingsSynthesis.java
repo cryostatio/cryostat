@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import io.cryostat.recordings.ArchivedRecordings.ArchivedRecording;
 import io.cryostat.recordings.LongRunningRequestGenerator.SynthesisRequest;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.util.ResponseDispatch;
 
@@ -65,6 +66,7 @@ public class RecordingsSynthesis {
     @PermissionsAllowed(
             value = {"archivedrecordings:read", "archivedrecordings:write"},
             inclusive = true)
+    @TargetScoped
     @APIResponse(
             responseCode = "200",
             description = "OK",

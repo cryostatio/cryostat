@@ -34,6 +34,11 @@ import io.cryostat.StorageBuckets;
 import io.cryostat.libcryostat.sys.Clock;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.LongRunningRequestGenerator.GrafanaArchiveUploadRequest;
+import io.cryostat.security.rbac.AccessorType;
+import io.cryostat.security.rbac.AuthorizationFiltered;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.util.FormLabels;
@@ -45,6 +50,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.core.http.HttpServerResponse;
+import io.vertx.ext.web.RoutingContext;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
@@ -87,6 +93,8 @@ public class ArchivedRecordings {
     @Inject S3Presigner presigner;
     @Inject RecordingHelper recordingHelper;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject RoutingContext routingContext;
     @Inject Logger logger;
 
     @ConfigProperty(name = ConfigProperties.AWS_BUCKET_NAME_ARCHIVES)
@@ -139,6 +147,7 @@ public class ArchivedRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:write"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Upload a JFR binary file to archives, associated with a particular target",
             description =
@@ -270,6 +279,7 @@ public class ArchivedRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:delete"},
             inclusive = true)
+    @TargetScoped
     @Operation(summary = "Delete an archived recording belonging to the specified target")
     public void delete(
             @Parameter(required = true, description = "the target JVM ID") @RestPath String jvmId,
@@ -307,6 +317,10 @@ public class ArchivedRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:read"},
             inclusive = true)
+    @AuthorizationFiltered(
+            permissions = {"archivedrecordings:read"},
+            jvmIdAccessorName = "jvmId",
+            jvmIdAccessorType = AccessorType.METHOD)
     @Operation(summary = "List all archived recordings grouped by target")
     public Collection<ArchivedRecordingDirectory> listArchives() {
         var map = new HashMap<String, ArchivedRecordingDirectory>();
@@ -349,6 +363,7 @@ public class ArchivedRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:read"},
             inclusive = true)
+    @TargetScoped
     @Operation(summary = "List archived recordings belonging to the specified target")
     public List<ArchivedRecording> getTargetRecordings(
             @Parameter(required = true) @RestPath String jvmId) {
@@ -397,6 +412,9 @@ public class ArchivedRecordings {
     public String uploadArchivedToGrafana(
             @Context HttpServerResponse response, @RestPath String encodedKey) throws Exception {
         var pair = recordingHelper.decodedKey(encodedKey);
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(pair.getKey());
+        userAuthorizer.assertAuthorized("archivedrecordings", "read", namespace, rawToken);
         recordingHelper.assertArchivedRecordingExists(pair.getKey(), pair.getValue());
         // Send an intermediate response back to the client while another thread handles the upload
         // request
@@ -428,6 +446,10 @@ public class ArchivedRecordings {
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> pair = recordingHelper.decodedKey(encodedKey);
         String key = RecordingHelper.archivedRecordingKey(pair);
+
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(pair.getKey());
+        userAuthorizer.assertAuthorized("archivedrecordings", "read", namespace, rawToken);
 
         recordingHelper.assertArchivedRecordingExists(pair.getKey(), pair.getValue());
 

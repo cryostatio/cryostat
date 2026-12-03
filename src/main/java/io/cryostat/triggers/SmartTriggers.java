@@ -22,6 +22,7 @@ import java.util.Map;
 
 import io.cryostat.ConfigProperties;
 import io.cryostat.libcryostat.triggers.SmartTrigger;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 import io.cryostat.targets.TargetUpdateService;
@@ -68,6 +69,7 @@ public class SmartTriggers {
     @PermissionsAllowed(
             value = {"targets:read", "smarttriggers:read"},
             inclusive = true)
+    @TargetScoped
     @Transactional
     @Produces({MediaType.APPLICATION_JSON})
     @GET
@@ -89,6 +91,7 @@ public class SmartTriggers {
     @PermissionsAllowed(
             value = {"targets:read", "smarttriggers:write"},
             inclusive = true)
+    @TargetScoped
     @Transactional
     @POST
     @Operation(
@@ -125,6 +128,7 @@ public class SmartTriggers {
     @PermissionsAllowed(
             value = {"targets:read", "smarttriggers:delete"},
             inclusive = true)
+    @TargetScoped
     @Transactional
     @DELETE
     @Operation(
@@ -160,6 +164,7 @@ public class SmartTriggers {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped
     @Transactional
     @POST
     public void syncRecordings(@RestPath String jvmId, String body) {

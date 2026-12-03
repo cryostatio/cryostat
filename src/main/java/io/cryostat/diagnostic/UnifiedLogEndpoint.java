@@ -21,6 +21,8 @@ import java.util.Collections;
 import java.util.HashMap;
 
 import io.cryostat.recordings.ActiveRecordings.Metadata;
+import io.cryostat.security.rbac.AccessorType;
+import io.cryostat.security.rbac.AuthorizationFiltered;
 import io.cryostat.util.StringUtils;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -36,6 +38,10 @@ public class UnifiedLogEndpoint {
     @Inject DiagnosticsHelper helper;
 
     @PermissionsAllowed(value = "unifiedlogs:read", inclusive = true)
+    @AuthorizationFiltered(
+            permissions = {"unifiedlogs:read"},
+            jvmIdAccessorName = "jvmId",
+            jvmIdAccessorType = AccessorType.METHOD)
     @GET
     public Collection<ArchivedUnifiedLogDirectory> listUnifiedLogs() {
         var map = new HashMap<String, ArrayList<UnifiedLogs.UnifiedLog>>();

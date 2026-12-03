@@ -31,6 +31,8 @@ import io.cryostat.ConfigProperties;
 import io.cryostat.DeclarativeConfiguration;
 import io.cryostat.expressions.MatchExpression;
 import io.cryostat.expressions.MatchExpression.TargetMatcher;
+import io.cryostat.security.rbac.TargetScoped;
+import io.cryostat.security.rbac.TargetScoped.PathParamType;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 
@@ -107,10 +109,11 @@ public class Credentials {
 
     @POST
     @Blocking
+    @Path("/test/{targetId}")
     @PermissionsAllowed(
             value = {"targets:read", "credentials:read"},
             inclusive = true)
-    @Path("/test/{targetId}")
+    @TargetScoped(pathParam = "targetId", pathParamType = PathParamType.TARGET_ID)
     @Operation(
             summary =
                     "Test if the supplied username/password are valid credentials for the specified"

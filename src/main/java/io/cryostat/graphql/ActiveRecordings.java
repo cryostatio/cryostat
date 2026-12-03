@@ -40,7 +40,9 @@ import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.recordings.RecordingHelper.RecordingOptions;
 import io.cryostat.recordings.RecordingHelper.RecordingReplace;
 import io.cryostat.recordings.RecordingState;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
 import io.cryostat.security.rbac.UserAuthorizer;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 import io.cryostat.targets.Target;
 
@@ -60,6 +62,7 @@ public class ActiveRecordings {
 
     @Inject RecordingHelper recordingHelper;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
     @Inject Logger logger;
 
     @ConfigProperty(name = ConfigProperties.CONNECTIONS_FAILED_TIMEOUT)
@@ -85,6 +88,10 @@ public class ActiveRecordings {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "activerecordings", "write"))
                         .toList();
         var recordings = new ArrayList<ActiveRecording>();
         for (var t : list) {
@@ -132,6 +139,10 @@ public class ActiveRecordings {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "archivedrecordings", "write"))
                         .flatMap(
                                 t ->
                                         recordingHelper.listActiveRecordings(t).stream()
@@ -169,6 +180,10 @@ public class ActiveRecordings {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "activerecordings", "write"))
                         .flatMap(
                                 t ->
                                         recordingHelper.listActiveRecordings(t).stream()
@@ -204,6 +219,10 @@ public class ActiveRecordings {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "activerecordings", "delete"))
                         .flatMap(
                                 t ->
                                         recordingHelper.listActiveRecordings(t).stream()
@@ -233,6 +252,10 @@ public class ActiveRecordings {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "activerecordings", "write"))
                         .toList();
         var snapshots = new ArrayList<ActiveRecording>();
         for (var t : targets) {
@@ -244,6 +267,7 @@ public class ActiveRecordings {
 
     @Transactional
     @RequiresPermission("activerecordings:write")
+    @NamespaceScoped
     @Description("Start a new Flight Recording on the specified Target")
     public ActiveRecording doStartRecording(
             @Source Target target, @NonNull RecordingSettings recording)
@@ -270,6 +294,7 @@ public class ActiveRecordings {
 
     @Transactional
     @RequiresPermission("activerecordings:write")
+    @NamespaceScoped
     @Description("Create a new Flight Recorder Snapshot on the specified Target")
     public ActiveRecording doSnapshot(@Source Target target) {
         var fTarget = Target.getTargetById(target.id);
@@ -278,6 +303,7 @@ public class ActiveRecordings {
 
     @Transactional
     @RequiresPermission("activerecordings:write")
+    @NamespaceScoped
     @Description("Stop the specified Flight Recording")
     public ActiveRecording doStop(@Source ActiveRecording recording) throws Exception {
         var ar = ActiveRecording.<ActiveRecording>find("id", recording.id).singleResult();
@@ -286,6 +312,7 @@ public class ActiveRecordings {
 
     @Transactional
     @RequiresPermission("activerecordings:delete")
+    @NamespaceScoped
     @Description("Delete the specified Flight Recording")
     public ActiveRecording doDelete(@Source ActiveRecording recording) {
         var ar = ActiveRecording.<ActiveRecording>find("id", recording.id).singleResult();
@@ -293,6 +320,7 @@ public class ActiveRecordings {
     }
 
     @RequiresPermission({"activerecordings:read", "archivedrecordings:write"})
+    @NamespaceScoped
     @Description("Archive the specified Flight Recording")
     public ArchivedRecording doArchive(@Source ActiveRecording recording) throws Exception {
         var ar = ActiveRecording.<ActiveRecording>find("id", recording.id).singleResult();
@@ -343,6 +371,7 @@ public class ActiveRecordings {
 
     @Transactional
     @RequiresPermission("activerecordings:write")
+    @NamespaceScoped
     @Description("Updates the metadata labels for an existing Flight Recording.")
     public ActiveRecording doPutMetadata(
             @Source ActiveRecording recording, MetadataLabels metadataInput) {

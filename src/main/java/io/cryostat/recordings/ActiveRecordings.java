@@ -33,6 +33,7 @@ import io.cryostat.recordings.LongRunningRequestGenerator.ArchiveRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.GrafanaActiveUploadRequest;
 import io.cryostat.recordings.RecordingHelper.RecordingOptions;
 import io.cryostat.recordings.RecordingHelper.RecordingReplace;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.util.KeyValue;
@@ -91,6 +92,7 @@ public class ActiveRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "discoverynodes:read", "activerecordings:read"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "List active recordings on the specified target",
             description =
@@ -111,6 +113,7 @@ public class ActiveRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:read"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Download a Flight Recording binary file",
             description =
@@ -140,6 +143,7 @@ public class ActiveRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Update a remote recording on the specified target",
             description =
@@ -204,6 +208,7 @@ public class ActiveRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Start a new recording on the specified target",
             description =
@@ -298,6 +303,7 @@ public class ActiveRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:delete"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Delete a recording from the specified target",
             description =
@@ -320,6 +326,7 @@ public class ActiveRecordings {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:read"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Upload a recording for analysis in Grafana dashboard",
             description =

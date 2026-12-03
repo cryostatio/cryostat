@@ -53,13 +53,14 @@ public class SsarAuthorizer {
     private final ExecutorService ssarExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     static final String BEARER_PREFIX = "bearer ";
-    static final String ATTR_RAW_ACCESS_TOKEN = "raw_access_token";
+    public static final String ATTR_RAW_ACCESS_TOKEN = "raw_access_token";
 
     @Inject Logger log;
     @Inject RbacConfig config;
     @Inject SsarClientCache ssarClientCache;
     @Inject SsarDecisionCache ssarDecisionCache;
     @Inject PermissionMapper permissionMapper;
+    @Inject RbacRequestContext rbacRequestContext;
 
     /**
      * Extracts the access token from the request, trying {@link ProxyHeaders#FORWARDED_TOKEN} first
@@ -151,8 +152,16 @@ public class SsarAuthorizer {
         log.debugf(
                 "OPENSHIFT mode: checking SSAR for permission '%s' → %s/%s:%s",
                 permissionName, k8s.resource(), k8s.subresource(), k8s.verb());
+        // Resolved here, synchronously, on the calling (request-processing) thread — NOT inside
+        // performSsarCheck, which runs on ssarExecutor and therefore outside the Vert.x duplicated
+        // context that backs the @RequestScoped RbacRequestContext bean. Capturing a plain
+        // Optional<String> value now and passing it down avoids reading that bean off-context.
+        Optional<String> namespace =
+                rbacRequestContext.getResolvedNamespace().isPresent()
+                        ? rbacRequestContext.getResolvedNamespace()
+                        : config.namespace();
         return Uni.createFrom()
-                .<Boolean>item(() -> performSsarCheck(rawToken, permissionName, k8s))
+                .<Boolean>item(() -> performSsarCheck(rawToken, permissionName, k8s, namespace))
                 .runSubscriptionOn(ssarExecutor)
                 .onFailure()
                 .recoverWithItem(
@@ -170,12 +179,16 @@ public class SsarAuthorizer {
     }
 
     private boolean performSsarCheck(
-            String rawToken, String permissionName, PermissionMapper.K8sResourceVerb k8s) {
+            String rawToken,
+            String permissionName,
+            PermissionMapper.K8sResourceVerb k8s,
+            Optional<String> namespace) {
         return ssarDecisionCache.get(
                 rawToken,
                 k8s.resource(),
                 k8s.subresource(),
                 k8s.verb(),
+                namespace.orElse(""),
                 key -> {
                     var result =
                             ssarClientCache.withClient(
@@ -184,11 +197,11 @@ public class SsarAuthorizer {
                                             client.authorization()
                                                     .v1()
                                                     .selfSubjectAccessReview()
-                                                    .create(buildSsar(k8s, config.namespace())));
+                                                    .create(buildSsar(k8s, namespace)));
                     boolean decision = Boolean.TRUE.equals(result.getStatus().getAllowed());
                     String scopeInfo =
-                            config.namespace().isPresent()
-                                    ? String.format("(namespace: %s)", config.namespace().get())
+                            namespace.isPresent()
+                                    ? String.format("(namespace: %s)", namespace.get())
                                     : "(cluster-scoped)";
                     log.debugf(
                             "OPENSHIFT mode: SSAR result for permission '%s'"
@@ -209,7 +222,7 @@ public class SsarAuthorizer {
         ssarExecutor.shutdownNow();
     }
 
-    private static SelfSubjectAccessReview buildSsar(
+    static SelfSubjectAccessReview buildSsar(
             PermissionMapper.K8sResourceVerb k8s, Optional<String> namespace) {
         ResourceAttributesBuilder specBuilder =
                 new ResourceAttributesBuilder()

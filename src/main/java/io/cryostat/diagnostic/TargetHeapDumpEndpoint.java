@@ -25,6 +25,7 @@ import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.LongRunningRequestGenerator;
 import io.cryostat.recordings.LongRunningRequestGenerator.HeapDumpAnalysisRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.HeapDumpRequest;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.util.FormLabels;
 import io.cryostat.util.ResponseDispatch;
@@ -75,6 +76,7 @@ public class TargetHeapDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "heapdumps:write"},
             inclusive = true)
+    @TargetScoped
     @POST
     @Blocking
     @Transactional
@@ -112,6 +114,7 @@ public class TargetHeapDumpEndpoint {
 
     @Path("/upload")
     @PermissionsAllowed(value = "heapdumps:write", inclusive = true)
+    @TargetScoped
     @Blocking
     @POST
     public void uploadHeapDump(
@@ -159,6 +162,7 @@ public class TargetHeapDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "heapdumps:read"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @Transactional
     @GET
@@ -173,6 +177,7 @@ public class TargetHeapDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "heapdumps:delete"},
             inclusive = true)
+    @TargetScoped
     public void deleteHeapDump(@RestPath String jvmId, @RestPath String heapDumpId) {
         log.tracev("Deleting heap dump with ID: {0}", heapDumpId);
         helper.deleteHeapDump(jvmId, heapDumpId);
@@ -182,6 +187,7 @@ public class TargetHeapDumpEndpoint {
     @PermissionsAllowed(
             value = {"targets:read", "heapdumps:read"},
             inclusive = true)
+    @TargetScoped
     @Blocking
     @Transactional
     @POST
