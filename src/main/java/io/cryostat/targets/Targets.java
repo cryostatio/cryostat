@@ -58,10 +58,8 @@ public class Targets {
 
     @GET
     @Path("/api/v5/targets/{id}")
-    @TargetScoped(
-            permissions = {"targets:read"},
-            pathParam = "id",
-            pathParamType = TargetScoped.PathParamType.TARGET_ID)
+    @PermissionsAllowed(value = "targets:read", inclusive = true)
+    @TargetScoped(pathParam = "id", pathParamType = TargetScoped.PathParamType.TARGET_ID)
     @Operation(
             summary = "Get a target by ID",
             description =

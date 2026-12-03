@@ -94,12 +94,13 @@ public class PermissionAnnotationArchTest {
                     AUDIT_CLASS);
 
     /**
-     * Every JAX-RS server endpoint method must
-     * carry @PermissionsAllowed(inclusive=true), @TargetScoped, or @PermitAll. MicroProfile REST
-     * Client interfaces (@RegisterRestClient) are excluded because they use JAX-RS annotations to
-     * describe outbound calls, not inbound resources. {@code @TargetScoped} satisfies this rule on
-     * its own — see {@link #targetScopedMethodsNeverAlsoCarryPermissionsAllowed()} for why it must
-     * not also carry {@code @PermissionsAllowed}.
+     * Every JAX-RS server endpoint method must carry @PermissionsAllowed(inclusive=true)
+     * or @PermitAll. MicroProfile REST Client interfaces (@RegisterRestClient) are excluded because
+     * they use JAX-RS annotations to describe outbound calls, not inbound resources.
+     * {@code @TargetScoped} does NOT satisfy this rule on its own — it is a pure namespace-context
+     * marker with no permission list of its own, so every {@code @TargetScoped} method must also
+     * carry {@code @PermissionsAllowed} (see {@link
+     * #targetScopedMethodsAlwaysCarryPermissionsAllowed()}).
      */
     @ArchTest
     static final ArchRule REST_ENDPOINTS_HAVE_PERMISSION_ANNOTATION =
@@ -108,20 +109,19 @@ public class PermissionAnnotationArchTest {
                     .should(haveRestPermissionAnnotation())
                     .as(
                             "REST endpoint methods should be annotated with"
-                                    + " @PermissionsAllowed(inclusive=true), @TargetScoped, or"
-                                    + " @PermitAll");
+                                    + " @PermissionsAllowed(inclusive=true) or @PermitAll");
 
     /**
-     * {@code @TargetScoped} is the sole permission marker for the endpoints it is applied to:
-     * {@link io.cryostat.security.rbac.TargetScopedRequestFilter} is solely responsible for
-     * enforcing its declared permissions in every RBAC mode (a flat check in BASIC mode, a
-     * namespace-scoped check in OPENSHIFT mode). A method carrying both {@code @TargetScoped} and
-     * {@code @PermissionsAllowed} would perform the flat check twice over — once via Quarkus's own
-     * interceptor, once via the filter's BASIC-mode fallback — and is a sign the migration off
-     * {@code @PermissionsAllowed} for that endpoint was left incomplete.
+     * {@code @TargetScoped} is a pure marker — it declares no permissions of its own. {@link
+     * io.cryostat.security.rbac.TargetScopedRequestFilter} only resolves and stashes the namespace
+     * on the request-scoped {@link io.cryostat.security.rbac.RbacRequestContext}; the actual
+     * permission check is performed by the existing {@code @PermissionsAllowed} interceptor
+     * machinery, scoped to that namespace by {@link io.cryostat.security.rbac.SsarAuthorizer}. A
+     * {@code @TargetScoped} method with no {@code @PermissionsAllowed} would therefore have no
+     * permission check at all.
      */
     @Test
-    void targetScopedMethodsNeverAlsoCarryPermissionsAllowed() {
+    void targetScopedMethodsAlwaysCarryPermissionsAllowed() {
         JavaClasses classes =
                 new ClassFileImporter()
                         .withImportOption(new ImportOption.DoNotIncludeTests())
@@ -131,14 +131,14 @@ public class PermissionAnnotationArchTest {
                 classes.stream()
                         .flatMap(c -> c.getMethods().stream())
                         .filter(m -> m.isAnnotatedWith(TargetScoped.class))
-                        .filter(m -> m.isAnnotatedWith(PermissionsAllowed.class))
+                        .filter(m -> !m.isAnnotatedWith(PermissionsAllowed.class))
                         .map(m -> m.getOwner().getFullName() + "." + m.getName())
                         .collect(Collectors.toCollection(java.util.TreeSet::new));
 
         assertTrue(
                 violations.isEmpty(),
                 String.format(
-                        "Found method(s) carrying both @TargetScoped and @PermissionsAllowed: %s",
+                        "Found @TargetScoped method(s) missing @PermissionsAllowed: %s",
                         String.join(", ", violations)));
     }
 
@@ -214,22 +214,6 @@ public class PermissionAnnotationArchTest {
                     .should(haveWellFormedAuthorizationFilteredPermissions())
                     .as(
                             "@AuthorizationFiltered methods should declare only well-formed"
-                                    + " \"resource:verb\" permission strings");
-
-    /**
-     * {@code @TargetScoped#permissions()} entries must be well-formed {@code "resource:verb"}
-     * strings, for the same reason as {@link #AUTHORIZATION_FILTERED_PERMISSIONS_ARE_WELL_FORMED}:
-     * the request filter parses each entry by splitting on the first {@code :}, and a malformed
-     * entry would be silently skipped rather than denying the request.
-     */
-    @ArchTest
-    static final ArchRule TARGET_SCOPED_PERMISSIONS_ARE_WELL_FORMED =
-            methods()
-                    .that()
-                    .areAnnotatedWith(TargetScoped.class)
-                    .should(haveWellFormedTargetScopedPermissions())
-                    .as(
-                            "@TargetScoped methods should declare only well-formed"
                                     + " \"resource:verb\" permission strings");
 
     /**
@@ -374,14 +358,10 @@ public class PermissionAnnotationArchTest {
 
     private static ArchCondition<JavaMethod> haveRestPermissionAnnotation() {
         return new ArchCondition<>(
-                "be annotated with @PermissionsAllowed(inclusive=true), @TargetScoped, or"
-                        + " @PermitAll") {
+                "be annotated with @PermissionsAllowed(inclusive=true) or @PermitAll") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 if (method.isAnnotatedWith(PermitAll.class)) {
-                    return;
-                }
-                if (method.isAnnotatedWith(TargetScoped.class)) {
                     return;
                 }
                 if (method.isAnnotatedWith(PermissionsAllowed.class)) {
@@ -403,8 +383,8 @@ public class PermissionAnnotationArchTest {
                         SimpleConditionEvent.violated(
                                 method,
                                 String.format(
-                                        "Method %s is missing @PermissionsAllowed(inclusive=true),"
-                                                + " @TargetScoped, or @PermitAll",
+                                        "Method %s is missing @PermissionsAllowed(inclusive=true)"
+                                                + " or @PermitAll",
                                         method.getFullName())));
             }
         };
@@ -444,31 +424,6 @@ public class PermissionAnnotationArchTest {
                                                     + " fields private at build time, use"
                                                     + " AccessorType.METHOD instead",
                                             method.getFullName(), elementClass.getSimpleName())));
-                }
-            }
-        };
-    }
-
-    private static ArchCondition<JavaMethod> haveWellFormedTargetScopedPermissions() {
-        return new ArchCondition<>("declare only well-formed \"resource:verb\" permissions") {
-            @Override
-            public void check(JavaMethod method, ConditionEvents events) {
-                TargetScoped annotation = method.getAnnotationOfType(TargetScoped.class);
-                for (String permission : annotation.permissions()) {
-                    int colon = permission == null ? -1 : permission.indexOf(':');
-                    String resource = colon < 0 ? "" : permission.substring(0, colon);
-                    String verb = colon < 0 ? "" : permission.substring(colon + 1);
-                    if (colon < 0 || resource.isEmpty() || verb.isEmpty()) {
-                        events.add(
-                                SimpleConditionEvent.violated(
-                                        method,
-                                        String.format(
-                                                "Method %s declares malformed @TargetScoped"
-                                                        + " permission '%s'; expected"
-                                                        + " \"resource:verb\" with non-empty"
-                                                        + " resource and verb",
-                                                method.getFullName(), permission)));
-                    }
                 }
             }
         };

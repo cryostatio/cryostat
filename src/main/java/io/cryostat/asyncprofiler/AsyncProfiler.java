@@ -36,6 +36,7 @@ import io.cryostat.ws.Notification;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.runtime.ShutdownEvent;
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.smallrye.mutiny.Uni;
 import io.vertx.mutiny.core.eventbus.EventBus;
@@ -99,7 +100,10 @@ public class AsyncProfiler {
     @POST
     @Blocking
     @Transactional
-    @TargetScoped(permissions = {"targets:read", "asyncprofiler:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "asyncprofiler:write"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "Create a new async-profiler profile on the specified target")
     public Uni<String> create(@RestPath String jvmId, StartProfileRequest req) {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -111,7 +115,10 @@ public class AsyncProfiler {
     @GET
     @Path("/{profileId}")
     @Blocking
-    @TargetScoped(permissions = {"targets:read", "asyncprofiler:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "asyncprofiler:read"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "Download an async-profiler binary file in JFR format")
     public RestResponse<InputStream> get(@RestPath String jvmId, @RestPath String profileId)
             throws Exception {
@@ -130,7 +137,10 @@ public class AsyncProfiler {
     @GET
     @Path("/status")
     @Blocking
-    @TargetScoped(permissions = {"targets:read", "asyncprofiler:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "asyncprofiler:read"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "Get specified target's async-profiler status")
     public Uni<AsyncProfilerStatus> getStatus(@RestPath String jvmId) throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -140,7 +150,10 @@ public class AsyncProfiler {
     @GET
     @Blocking
     @Transactional
-    @TargetScoped(permissions = {"targets:read", "asyncprofiler:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "asyncprofiler:read"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "List existing async-profiler profiles on the specified target")
     public Uni<List<AsyncProfile>> list(@RestPath String jvmId) throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
@@ -151,7 +164,10 @@ public class AsyncProfiler {
     @Transactional
     @Blocking
     @Path("/{profileId}")
-    @TargetScoped(permissions = {"targets:read", "asyncprofiler:delete"})
+    @PermissionsAllowed(
+            value = {"targets:read", "asyncprofiler:delete"},
+            inclusive = true)
+    @TargetScoped
     @Operation(summary = "Delete an async-profiler profile from the specified target")
     public Uni<Void> delete(@RestPath String jvmId, @RestPath String profileId) throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();

@@ -28,6 +28,7 @@ import io.cryostat.targets.Target;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
@@ -53,7 +54,10 @@ public class UnifiedLogs {
     @Inject Logger log;
 
     @Path("/pull")
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:write"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @POST
     public RestResponse<UnifiedLog> pullUnifiedLog(@RestPath String jvmId) throws IOException {
@@ -88,7 +92,10 @@ public class UnifiedLogs {
         return RestResponse.ok(result.orElseThrow());
     }
 
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:read"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @GET
     public List<UnifiedLog> listUnifiedLogs(@RestPath String jvmId) {
@@ -113,7 +120,10 @@ public class UnifiedLogs {
     }
 
     @Path("/{logId}")
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:read"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @GET
     public RestResponse<Object> downloadUnifiedLog(
@@ -128,7 +138,10 @@ public class UnifiedLogs {
     }
 
     @Path("/{logId}")
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:delete"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:delete"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @DELETE
     public void deleteUnifiedLog(@RestPath String jvmId, @RestPath String logId) {
@@ -136,7 +149,10 @@ public class UnifiedLogs {
     }
 
     @Path("/{logId}")
-    @TargetScoped(permissions = {"targets:read", "unifiedlogs:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "unifiedlogs:write"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @PATCH
     @Consumes("application/json")

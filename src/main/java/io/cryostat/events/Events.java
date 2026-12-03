@@ -26,6 +26,7 @@ import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 
+import io.quarkus.security.PermissionsAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -42,7 +43,10 @@ public class Events {
     @Inject Logger logger;
 
     @GET
-    @TargetScoped(permissions = {"targets:read", "eventtypes:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "eventtypes:read"},
+            inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "List JFR event types registered within the given target",
             description =

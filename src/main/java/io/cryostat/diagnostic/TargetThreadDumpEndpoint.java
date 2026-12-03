@@ -25,6 +25,7 @@ import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.util.ResponseDispatch;
 
+import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.mutiny.core.eventbus.EventBus;
@@ -51,7 +52,10 @@ public class TargetThreadDumpEndpoint {
     @Inject EventBus bus;
     @Inject DiagnosticsHelper helper;
 
-    @TargetScoped(permissions = {"targets:read", "threaddumps:write"})
+    @PermissionsAllowed(
+            value = {"targets:read", "threaddumps:write"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @Transactional
     @POST
@@ -79,7 +83,10 @@ public class TargetThreadDumpEndpoint {
         return request.id();
     }
 
-    @TargetScoped(permissions = {"targets:read", "threaddumps:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "threaddumps:read"},
+            inclusive = true)
+    @TargetScoped
     @Blocking
     @Transactional
     @GET
@@ -92,7 +99,10 @@ public class TargetThreadDumpEndpoint {
     @DELETE
     @Blocking
     @Transactional
-    @TargetScoped(permissions = {"targets:read", "threaddumps:delete"})
+    @PermissionsAllowed(
+            value = {"targets:read", "threaddumps:delete"},
+            inclusive = true)
+    @TargetScoped
     public void deleteThreadDump(@RestPath String jvmId, @RestPath String threadDumpId) {
         log.tracev("Deleting thread dump with ID: {0}", threadDumpId);
         helper.deleteThreadDump(jvmId, threadDumpId);
@@ -102,7 +112,10 @@ public class TargetThreadDumpEndpoint {
     @POST
     @Blocking
     @Transactional
-    @TargetScoped(permissions = {"targets:read", "threaddumps:read"})
+    @PermissionsAllowed(
+            value = {"targets:read", "threaddumps:read"},
+            inclusive = true)
+    @TargetScoped
     public ThreadDumpAnalysis analyzeThreadDump(
             @RestPath String jvmId, @RestPath String threadDumpId) throws IOException {
         return helper.analyzeThreadDump(jvmId, threadDumpId);

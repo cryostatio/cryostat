@@ -15,55 +15,47 @@
  */
 package io.cryostat.security.rbac;
 
-import java.lang.reflect.Method;
+import java.util.Optional;
 import java.util.UUID;
 
-import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 import org.apache.commons.lang3.StringUtils;
 import org.jboss.logging.Logger;
 
 /**
- * JAX-RS {@link ContainerRequestFilter} that guards single-resource endpoints annotated with {@link
- * TargetScoped}.
+ * JAX-RS {@link ContainerRequestFilter} that supplies namespace context for single-resource
+ * endpoints annotated with {@link TargetScoped}.
  *
- * <p>{@code @TargetScoped} is the sole permission marker for the endpoints it is applied to — those
- * endpoints do not also carry {@code @PermissionsAllowed}, so this filter is solely responsible for
- * enforcement in every RBAC mode (except {@link RbacMode#PERMISSIVE}, which is always a no-op):
+ * <p>This filter performs no permission check and never aborts the request. It only resolves the
+ * Kubernetes namespace for the path parameter named by {@link TargetScoped}, and stores the result
+ * on the request-scoped {@link RbacRequestContext} for {@link SsarAuthorizer}'s permission checker
+ * to consume when the method's {@code @PermissionsAllowed} annotation is later evaluated.
  *
- * <ul>
- *   <li>In {@link RbacMode#BASIC} mode, each declared permission is checked as a flat,
- *       installation-namespace-scoped check via {@link UserAuthorizer#assertAuthorized(String,
- *       String)} — equivalent to what {@code @PermissionsAllowed(inclusive = true)} used to provide
- *       for these endpoints, since {@code inclusive = true} requires every listed permission to be
- *       granted.
- *   <li>In {@link RbacMode#OPENSHIFT} mode, the jvmId (or target database ID) is extracted from the
- *       path parameter named by the annotation, the Kubernetes namespace is resolved via {@link
- *       SecurityContextResolver}, and each declared permission is checked in that namespace via
- *       {@link UserAuthorizer#isAuthorized(String, String, String, String)}.
- * </ul>
- *
- * <p>Either mode aborts the request with {@code 403 Forbidden} if any check fails; otherwise the
- * request proceeds to the handler unmodified.
+ * <p>In {@link RbacMode#PERMISSIVE} and {@link RbacMode#BASIC} modes the filter is a no-op: there
+ * is no per-namespace concept to resolve against (BASIC mode's identity carries only flat
+ * permissions), so {@link RbacRequestContext} is left unset and the permission check falls back to
+ * the installation namespace, same as any other endpoint. If the path parameter is missing/blank,
+ * or (for {@link TargetScoped.PathParamType#TARGET_ID}) is not a valid UUID, the context is
+ * likewise left unset rather than the request being aborted — the subsequent
+ * {@code @PermissionsAllowed} check still runs, just scoped to the installation namespace.
  *
  * <p>This runs as a standard post-match filter (no {@code @PreMatching}), so {@link
- * ResourceInfo#getResourceMethod()} and bound path parameters are already available.
+ * ResourceInfo#getResourceMethod()} and bound path parameters are already available, and it runs
+ * before any CDI interceptor (including {@code @PermissionsAllowed}'s) bound to the resource method
+ * fires.
  */
 @Provider
 public class TargetScopedRequestFilter implements ContainerRequestFilter {
 
     @Context ResourceInfo resourceInfo;
 
-    @Inject UserAuthorizer userAuthorizer;
     @Inject SecurityContextResolver securityContextResolver;
-    @Inject RoutingContext routingContext;
+    @Inject RbacRequestContext rbacRequestContext;
     @Inject RbacConfig rbacConfig;
     @Inject Logger logger;
 
@@ -83,27 +75,10 @@ public class TargetScopedRequestFilter implements ContainerRequestFilter {
                     method.getDeclaringClass().getSimpleName(), method.getName());
             return;
         }
-        logger.debugf(
-                "TargetScopedRequestFilter: @TargetScoped found on %s.%s (permissions=%s,"
-                        + " pathParam=%s)",
-                method.getDeclaringClass().getSimpleName(),
-                method.getName(),
-                String.join(",", annotation.permissions()),
-                annotation.pathParam());
-        if (rbacConfig.mode() == RbacMode.PERMISSIVE) {
-            logger.debug("TargetScopedRequestFilter: RBAC mode is PERMISSIVE, skipping check");
-            return;
-        }
-        if (rbacConfig.mode() == RbacMode.BASIC) {
-            enforceFlat(requestContext, method, annotation);
-            return;
-        }
-        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
-        if (StringUtils.isBlank(rawToken)) {
+        if (rbacConfig.mode() != RbacMode.OPENSHIFT) {
             logger.debugf(
-                    "TargetScopedRequestFilter: raw access token is blank on RoutingContext"
-                            + " attribute '%s', skipping — request will NOT be checked",
-                    SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+                    "TargetScopedRequestFilter: RBAC mode is %s, leaving namespace context unset",
+                    rbacConfig.mode());
             return;
         }
         String pathParamValue =
@@ -111,7 +86,7 @@ public class TargetScopedRequestFilter implements ContainerRequestFilter {
         if (StringUtils.isBlank(pathParamValue)) {
             logger.warnf(
                     "TargetScopedRequestFilter: path parameter '%s' is missing or blank on %s.%s,"
-                            + " skipping check",
+                            + " leaving namespace context unset",
                     annotation.pathParam(),
                     method.getDeclaringClass().getSimpleName(),
                     method.getName());
@@ -121,66 +96,20 @@ public class TargetScopedRequestFilter implements ContainerRequestFilter {
         if (namespace == null) {
             logger.warnf(
                     "TargetScopedRequestFilter: path parameter '%s' value '%s' is not a valid"
-                            + " target ID on %s.%s, skipping check",
+                            + " target ID on %s.%s, leaving namespace context unset",
                     annotation.pathParam(),
                     pathParamValue,
                     method.getDeclaringClass().getSimpleName(),
                     method.getName());
             return;
         }
-        for (String permission : annotation.permissions()) {
-            int colon = permission.indexOf(':');
-            if (colon < 0) {
-                logger.warnf(
-                        "TargetScopedRequestFilter: malformed permission '%s', skipping",
-                        permission);
-                continue;
-            }
-            String resource = permission.substring(0, colon);
-            String verb = permission.substring(colon + 1);
-            if (!userAuthorizer.isAuthorized(resource, verb, namespace, rawToken)) {
-                logger.debugf(
-                        "TargetScopedRequestFilter: DENIED %s:%s in namespace '%s' for '%s'",
-                        resource, verb, namespace, pathParamValue);
-                requestContext.abortWith(Response.status(Response.Status.FORBIDDEN).build());
-                return;
-            }
-        }
         logger.debugf(
-                "TargetScopedRequestFilter: ALLOWED '%s' in namespace '%s'",
-                pathParamValue, namespace);
-    }
-
-    /**
-     * In {@link RbacMode#BASIC} mode there is no per-namespace concept to check against, so each
-     * declared permission is checked as a flat, installation-namespace-scoped check instead — the
-     * same check {@code @PermissionsAllowed(inclusive = true)} would have performed.
-     */
-    private void enforceFlat(
-            ContainerRequestContext requestContext, Method method, TargetScoped annotation) {
-        for (String permission : annotation.permissions()) {
-            int colon = permission.indexOf(':');
-            if (colon < 0) {
-                logger.warnf(
-                        "TargetScopedRequestFilter: malformed permission '%s', skipping",
-                        permission);
-                continue;
-            }
-            String resource = permission.substring(0, colon);
-            String verb = permission.substring(colon + 1);
-            try {
-                userAuthorizer.assertAuthorized(resource, verb);
-            } catch (ForbiddenException e) {
-                logger.debugf(
-                        "TargetScopedRequestFilter: DENIED flat check %s:%s for %s.%s",
-                        resource,
-                        verb,
-                        method.getDeclaringClass().getSimpleName(),
-                        method.getName());
-                requestContext.abortWith(Response.status(Response.Status.FORBIDDEN).build());
-                return;
-            }
-        }
+                "TargetScopedRequestFilter: resolved namespace '%s' for '%s' on %s.%s",
+                namespace,
+                pathParamValue,
+                method.getDeclaringClass().getSimpleName(),
+                method.getName());
+        rbacRequestContext.setResolvedNamespace(Optional.of(namespace));
     }
 
     private String resolveNamespace(TargetScoped annotation, String pathParamValue) {

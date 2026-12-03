@@ -253,7 +253,10 @@ public class CustomDiscovery {
     @Transactional
     @DELETE
     @Path("/api/v5/targets/{jvmId}")
-    @TargetScoped(permissions = {"customtargets:delete", "targets:delete"})
+    @PermissionsAllowed(
+            value = {"customtargets:delete", "targets:delete"},
+            inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Delete a custom target by JVM ID",
             description =
