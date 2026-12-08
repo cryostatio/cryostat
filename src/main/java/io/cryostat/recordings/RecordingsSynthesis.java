@@ -86,8 +86,8 @@ public class RecordingsSynthesis {
             @RestQuery @Parameter(required = true) @DefaultValue("-1") long fromTimestamp,
             @RestQuery @Parameter(required = true) @DefaultValue("-1") long toTimestamp,
             @RestQuery @DefaultValue("false") boolean autoanalyze,
+            @RestQuery @DefaultValue("false") boolean deleteCandidates,
             @RestQuery String tag) {
-
         // Reject values that are clearly not epoch-seconds (negative, zero, or above year 2106).
         long MAX_EPOCH_SECONDS = BigInteger.TWO.pow(32).longValueExact();
         if (fromTimestamp < 0
@@ -137,7 +137,14 @@ public class RecordingsSynthesis {
         incompleteCandidates.sort(Comparator.comparingLong(r -> startTimeMs(r)));
         SynthesisRequest request =
                 new SynthesisRequest(
-                        jobId, jvmId, fromMs, toMs, resolvedTag, autoanalyze, incompleteCandidates);
+                        jobId,
+                        jvmId,
+                        fromMs,
+                        toMs,
+                        resolvedTag,
+                        autoanalyze,
+                        deleteCandidates,
+                        incompleteCandidates);
         ResponseDispatch.onComplete(
                 response,
                 () -> bus.publish(LongRunningRequestGenerator.SYNTHESIS_REQUEST_ADDRESS, request));

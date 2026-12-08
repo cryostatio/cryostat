@@ -618,6 +618,9 @@ public class LongRunningRequestGenerator {
             ArchivedRecording result =
                     recordingHelper.uploadSynthesizedRecording(
                             request.jvmId(), tempFile, filename, metadata);
+            if (request.deleteCandidates()) {
+                deleteSynthesisCandidates(request.jvmId(), candidates);
+            }
             bus.publish(
                     MessagingServer.class.getName(),
                     new Notification(
@@ -640,6 +643,20 @@ public class LongRunningRequestGenerator {
                     Files.deleteIfExists(tempFile);
                 } catch (Exception ignored) {
                 }
+            }
+        }
+    }
+
+    private void deleteSynthesisCandidates(String jvmId, List<ArchivedRecording> candidates) {
+        for (ArchivedRecording candidate : candidates) {
+            try {
+                recordingHelper.deleteArchivedRecording(jvmId, candidate.name());
+            } catch (IOException | RuntimeException e) {
+                logger.warnv(
+                        e,
+                        "Failed to delete synthesis candidate {0} for jvmId {1}",
+                        candidate.name(),
+                        jvmId);
             }
         }
     }
@@ -763,6 +780,7 @@ public class LongRunningRequestGenerator {
             long toMs,
             String tag,
             boolean autoanalyze,
+            boolean deleteCandidates,
             List<ArchivedRecording> candidates) {
         public SynthesisRequest {
             if (StringUtils.isBlank(id)) {

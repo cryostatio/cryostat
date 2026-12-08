@@ -22,6 +22,7 @@ import static org.hamcrest.Matchers.is;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -153,6 +154,116 @@ public class RecordingsSynthesisWorkflowTest extends AbstractTransactionalTestBa
             assertThat(syntheticValue, is("true"));
         } finally {
             executor1.shutdown();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // deleteCandidates: source recordings are kept by default, removed when requested
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void testSynthesisKeepsCandidatesByDefault() throws Exception {
+        defineSelfCustomTarget();
+        uploadTwoCandidates("keep");
+
+        synthesizeAndAwait(null);
+
+        List<String> names =
+                recordingHelper.listArchivedRecordings(selfJvmId).stream()
+                        .map(r -> r.name())
+                        .toList();
+        assertThat(names.contains("keep-a.jfr"), is(true));
+        assertThat(names.contains("keep-b.jfr"), is(true));
+    }
+
+    @Test
+    public void testSynthesisDeletesCandidatesWhenRequested() throws Exception {
+        defineSelfCustomTarget();
+        uploadTwoCandidates("delete");
+
+        synthesizeAndAwait(true);
+
+        List<String> names =
+                recordingHelper.listArchivedRecordings(selfJvmId).stream()
+                        .map(r -> r.name())
+                        .toList();
+        assertThat(names.contains("delete-a.jfr"), is(false));
+        assertThat(names.contains("delete-b.jfr"), is(false));
+        // the synthesized recording itself must remain
+        assertThat(names.size(), is(1));
+    }
+
+    private void uploadTwoCandidates(String prefix) throws IOException {
+        Path file1 = Files.createTempFile("synthesis-" + prefix + "-a", ".jfr");
+        Path file2 = Files.createTempFile("synthesis-" + prefix + "-b", ".jfr");
+        Files.write(file1, new byte[] {1, 2, 3, 4});
+        Files.write(file2, new byte[] {5, 6, 7, 8});
+        try {
+            // [800s, 1300s) and [1200s, 2100s) together span [1000s, 2000s)
+            recordingHelper.uploadArchivedRecording(
+                    selfJvmId,
+                    new TestFileUpload(prefix + "-a.jfr", file1),
+                    new ActiveRecordings.Metadata(
+                            Map.of(
+                                    RecordingHelper.START_TIME_LABEL, String.valueOf(800_000L),
+                                    RecordingHelper.DURATION_LABEL, String.valueOf(500_000L))));
+            recordingHelper.uploadArchivedRecording(
+                    selfJvmId,
+                    new TestFileUpload(prefix + "-b.jfr", file2),
+                    new ActiveRecordings.Metadata(
+                            Map.of(
+                                    RecordingHelper.START_TIME_LABEL, String.valueOf(1_200_000L),
+                                    RecordingHelper.DURATION_LABEL, String.valueOf(900_000L))));
+        } finally {
+            Files.deleteIfExists(file1);
+            Files.deleteIfExists(file2);
+        }
+    }
+
+    private String requestSynthesis(Boolean deleteCandidates) {
+        var request =
+                given().basePath("/")
+                        .queryParam("fromTimestamp", 1000L)
+                        .queryParam("toTimestamp", 2000L);
+        if (deleteCandidates != null) {
+            request = request.queryParam("deleteCandidates", deleteCandidates);
+        }
+        return request.when()
+                .post("/api/beta/recording_synthesis/{jvmId}", selfJvmId)
+                .then()
+                .assertThat()
+                .statusCode(202)
+                .contentType(ContentType.TEXT)
+                .extract()
+                .body()
+                .asString()
+                .strip();
+    }
+
+    private void synthesizeAndAwait(Boolean deleteCandidates) throws Exception {
+        CompletableFuture<String> jobId = new CompletableFuture<>();
+        var executor = Executors.newSingleThreadScheduledExecutor();
+        try {
+            var future =
+                    executor.schedule(
+                            () -> {
+                                try {
+                                    jobId.complete(requestSynthesis(deleteCandidates));
+                                } catch (Exception ex) {
+                                    jobId.completeExceptionally(ex);
+                                }
+                            },
+                            1,
+                            TimeUnit.SECONDS);
+            webSocketClient.expectNotification(
+                    "RecordingSynthesisComplete",
+                    json ->
+                            Objects.equals(
+                                    json.getJsonObject("message").getString("jobId"),
+                                    jobId.join()));
+            future.get();
+        } finally {
+            executor.shutdown();
         }
     }
 
