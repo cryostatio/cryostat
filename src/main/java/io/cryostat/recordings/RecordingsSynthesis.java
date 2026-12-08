@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import io.cryostat.recordings.ArchivedRecordings.ArchivedRecording;
 import io.cryostat.recordings.LongRunningRequestGenerator.SynthesisRequest;
+import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.util.ResponseDispatch;
 
@@ -59,6 +60,7 @@ public class RecordingsSynthesis {
     @Inject EventBus bus;
     @Inject EntityManager em;
     @Inject Logger logger;
+    @Inject UserAuthorizer userAuthorizer;
 
     @POST
     @Blocking
@@ -86,7 +88,12 @@ public class RecordingsSynthesis {
             @RestQuery @Parameter(required = true) @DefaultValue("-1") long fromTimestamp,
             @RestQuery @Parameter(required = true) @DefaultValue("-1") long toTimestamp,
             @RestQuery @DefaultValue("false") boolean autoanalyze,
+            @RestQuery @DefaultValue("false") boolean deleteCandidates,
             @RestQuery String tag) {
+
+        if (deleteCandidates) {
+            userAuthorizer.assertAuthorized("archivedrecordings", "delete");
+        }
 
         // Reject values that are clearly not epoch-seconds (negative, zero, or above year 2106).
         long MAX_EPOCH_SECONDS = BigInteger.TWO.pow(32).longValueExact();
@@ -137,7 +144,14 @@ public class RecordingsSynthesis {
         incompleteCandidates.sort(Comparator.comparingLong(r -> startTimeMs(r)));
         SynthesisRequest request =
                 new SynthesisRequest(
-                        jobId, jvmId, fromMs, toMs, resolvedTag, autoanalyze, incompleteCandidates);
+                        jobId,
+                        jvmId,
+                        fromMs,
+                        toMs,
+                        resolvedTag,
+                        autoanalyze,
+                        deleteCandidates,
+                        incompleteCandidates);
         ResponseDispatch.onComplete(
                 response,
                 () -> bus.publish(LongRunningRequestGenerator.SYNTHESIS_REQUEST_ADDRESS, request));
