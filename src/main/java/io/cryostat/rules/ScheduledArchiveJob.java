@@ -26,6 +26,7 @@ import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.rules.RuleService.PermanentFailureException;
 import io.cryostat.targets.Target;
+import io.cryostat.util.ObjectKeys;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.inject.Inject;
@@ -167,9 +168,7 @@ class ScheduledArchiveJob implements Job {
             List<S3Object> toPrune =
                     previousRecordings.subList(preservedArchives - 1, previousRecordings.size());
             for (var obj : toPrune) {
-                String path = obj.key().strip();
-                String[] parts = path.split("/");
-                String filename = parts[1];
+                String filename = ObjectKeys.split(obj.key().strip()).getValue();
                 QuarkusTransaction.joiningExisting()
                         .call(
                                 () -> {

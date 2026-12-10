@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -78,6 +79,7 @@ import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 import io.cryostat.util.EntityExistsException;
 import io.cryostat.util.HttpMimeType;
+import io.cryostat.util.ObjectKeys;
 import io.cryostat.ws.MessagingServer;
 import io.cryostat.ws.Notification;
 
@@ -692,7 +694,7 @@ public class RecordingHelper {
                     JobBuilder.newJob(StopRecordingJob.class)
                             .withIdentity(key)
                             .usingJobData(JobInterruptMonitorPlugin.AUTO_INTERRUPTIBLE, "true")
-                            .usingJobData("recordingId", recording.id)
+                            .usingJobData("recordingId", recording.id.toString())
                             .build();
             try {
                 if (!scheduler.checkExists(key)) {
@@ -1082,10 +1084,9 @@ public class RecordingHelper {
         return listArchivedRecordingObjects().stream()
                 .map(
                         item -> {
-                            String path = item.key().strip();
-                            String[] parts = path.split("/");
-                            String jvmId = parts[0];
-                            String filename = parts[1];
+                            var key = ObjectKeys.split(item.key().strip());
+                            String jvmId = key.getKey();
+                            String filename = key.getValue();
                             Metadata metadata =
                                     getArchivedRecordingMetadata(jvmId, filename)
                                             .orElseGet(Metadata::empty);
@@ -1114,10 +1115,9 @@ public class RecordingHelper {
         return listArchivedRecordingObjects(jvmId).stream()
                 .map(
                         item -> {
-                            String path = item.key().strip();
-                            String[] parts = path.split("/");
-                            String effectiveJvmId = parts[0];
-                            String filename = parts[1];
+                            var key = ObjectKeys.split(item.key().strip());
+                            String effectiveJvmId = key.getKey();
+                            String filename = key.getValue();
                             Metadata metadata =
                                     getArchivedRecordingMetadata(effectiveJvmId, filename)
                                             .orElseGet(Metadata::empty);
@@ -1211,14 +1211,12 @@ public class RecordingHelper {
         return listArchivedRecordingObjects(jvmId).stream()
                 .filter(
                         item -> {
-                            String objectName = item.key().strip();
-                            String f = objectName.split("/")[1];
+                            String f = ObjectKeys.split(item.key().strip()).getValue();
                             return Objects.equals(filename, f);
                         })
                 .map(
                         item -> {
-                            String objectName = item.key().strip();
-                            String f = objectName.split("/")[1];
+                            String f = ObjectKeys.split(item.key().strip()).getValue();
                             Metadata metadata =
                                     getArchivedRecordingMetadata(jvmId, f)
                                             .orElseGet(Metadata::empty);
@@ -1280,11 +1278,11 @@ public class RecordingHelper {
     }
 
     public static String archivedRecordingKey(String jvmId, String filename) {
-        return (jvmId + "/" + filename).strip();
+        return ObjectKeys.join(jvmId, filename);
     }
 
     public static String archivedRecordingKey(Pair<String, String> pair) {
-        return archivedRecordingKey(pair.getKey(), pair.getValue());
+        return ObjectKeys.join(pair);
     }
 
     public String encodedKey(String jvmId, String filename) {
@@ -1296,12 +1294,7 @@ public class RecordingHelper {
 
     // TODO refactor this and encapsulate archived recording keys as a record with override toString
     public Pair<String, String> decodedKey(String encodedKey) {
-        String key = new String(base64Url.decode(encodedKey), StandardCharsets.UTF_8);
-        String[] parts = key.split("/");
-        if (parts.length != 2) {
-            throw new IllegalArgumentException();
-        }
-        return Pair.of(parts[0], parts[1]);
+        return ObjectKeys.split(new String(base64Url.decode(encodedKey), StandardCharsets.UTF_8));
     }
 
     public InputStream getActiveInputStream(ActiveRecording recording) throws Exception {
@@ -1313,12 +1306,12 @@ public class RecordingHelper {
         return getActiveInputStream(recording.target.id, recording.remoteId, timeout);
     }
 
-    public InputStream getActiveInputStream(long targetId, long remoteId, Duration timeout)
+    public InputStream getActiveInputStream(UUID targetId, long remoteId, Duration timeout)
             throws Exception {
         return QuarkusTransaction.joiningExisting()
                 .call(
                         () -> {
-                            var target = Target.getTargetById(targetId);
+                            var target = Target.<Target>findById(targetId);
                             var recording = target.getRecordingById(remoteId);
                             return remoteRecordingStreamFactory.open(recording, timeout);
                         });
@@ -1338,20 +1331,20 @@ public class RecordingHelper {
     }
 
     public String downloadUrl(ActiveRecording recording) {
-        return String.format("/api/v4/activedownload/%d", recording.id);
+        return String.format("/api/v5/active-download/%s", recording.id);
     }
 
     public String downloadUrl(String jvmId, String filename) {
-        return String.format("/api/v4/download/%s", encodedKey(jvmId, filename));
+        return String.format("/api/v5/download/%s", encodedKey(jvmId, filename));
     }
 
     public String reportUrl(ActiveRecording recording) {
         return String.format(
-                "/api/v4/targets/%d/reports/%d", recording.target.id, recording.remoteId);
+                "/api/v5/targets/%s/reports/%d", recording.target.jvmId, recording.remoteId);
     }
 
     public String reportUrl(String jvmId, String filename) {
-        return String.format("/api/v4/reports/%s", encodedKey(jvmId, filename));
+        return String.format("/api/v5/reports/%s", encodedKey(jvmId, filename));
     }
 
     void safeCloseRecording(JFRConnection conn, IRecordingDescriptor rec) {
@@ -1495,7 +1488,7 @@ public class RecordingHelper {
     }
 
     public ActiveRecording updateRecordingMetadata(
-            long recordingId, Map<String, String> newLabels) {
+            UUID recordingId, Map<String, String> newLabels) {
         return QuarkusTransaction.joiningExisting()
                 .call(
                         () -> {
@@ -1509,7 +1502,7 @@ public class RecordingHelper {
 
                                 metadataUpdatedEvent.fire(
                                         new ActiveRecordingEvents.ActiveRecordingMetadataUpdated(
-                                                recording.id.longValue(),
+                                                recording.id,
                                                 new ActiveRecordingEvents.ActiveRecordingSnapshot(
                                                         recording.target.connectUrl.toString(),
                                                         toExternalForm(recording),
@@ -1542,9 +1535,9 @@ public class RecordingHelper {
             }
             Map<String, String> labels = new HashMap<>(metadata.labels());
             labels.put("jvmId", jvmId);
-            Long activeRecordingId =
+            UUID activeRecordingId =
                     Optional.ofNullable(labels.get(ACTIVE_RECORDING_ID_LABEL))
-                            .map(Long::valueOf)
+                            .map(UUID::fromString)
                             .orElse(null);
             Metadata resolvedMetadata = new Metadata(labels);
             String key = archivedRecordingKey(jvmId, filename);
@@ -1820,14 +1813,12 @@ public class RecordingHelper {
                 new Notification(event.category().category(), event.payload()));
     }
 
-    public Uni<String> uploadToJFRDatasource(long targetEntityId, long remoteId) throws Exception {
+    public Uni<String> uploadToJFRDatasource(String jvmId, long remoteId) throws Exception {
         InputStream is =
                 QuarkusTransaction.joiningExisting()
                         .call(
                                 () -> {
-                                    Target target = Target.getTargetById(targetEntityId);
-                                    Objects.requireNonNull(
-                                            target, "Target from targetId not found");
+                                    Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
                                     ActiveRecording recording = target.getRecordingById(remoteId);
                                     Objects.requireNonNull(
                                             recording, "ActiveRecording from remoteId not found");
@@ -1943,7 +1934,12 @@ public class RecordingHelper {
         public void execute(JobExecutionContext ctx) throws JobExecutionException {
             try {
                 ActiveRecording recording =
-                        ActiveRecording.find("id", ctx.getMergedJobDataMap().get("recordingId"))
+                        ActiveRecording.find(
+                                        "id",
+                                        UUID.fromString(
+                                                (String)
+                                                        ctx.getMergedJobDataMap()
+                                                                .get("recordingId")))
                                 .singleResult();
                 recordingHelper.stopRecording(recording).await().atMost(connectionFailedTimeout);
             } catch (Exception e) {

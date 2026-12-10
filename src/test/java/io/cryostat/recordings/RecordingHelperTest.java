@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.openjdk.jmc.flightrecorder.configuration.IRecordingDescriptor;
 
@@ -42,6 +43,7 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import jakarta.inject.Inject;
+import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -64,8 +66,8 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
     @Test
     void shouldListArchivedRecordingsAcrossJvmIdsWhenSourceTargetIsNull() throws Exception {
-        int firstTargetId = defineSelfCustomTarget();
-        assertThat(firstTargetId, greaterThan(0));
+        UUID firstTargetId = defineSelfCustomTarget();
+        assertThat(firstTargetId, notNullValue());
 
         Path firstRecording = Files.createTempFile("recording-helper-first-target", ".jfr");
         Path secondRecording = Files.createTempFile("recording-helper-second-target", ".jfr");
@@ -108,8 +110,54 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
     }
 
     @Test
+    void shouldRoundTripEncodedKeyForFilenameWithSlashes() {
+        String encoded = recordingHelper.encodedKey("jvm", "dir/sub/file.jfr");
+        assertThat(recordingHelper.decodedKey(encoded), is(Pair.of("jvm", "dir/sub/file.jfr")));
+    }
+
+    @Test
+    void shouldPreserveSlashesInFilenameWhenListingArchivedRecordings() throws Exception {
+        Path recordingFile = Files.createTempFile("recording-helper-slash", ".jfr");
+        Files.write(recordingFile, new byte[] {1, 2, 3, 4});
+
+        try {
+            String jvmId = "slash-jvm-id";
+            String filename = "dir/sub/slash-file.jfr";
+            ActiveRecordings.Metadata metadata =
+                    new ActiveRecordings.Metadata(Map.of("purpose", "slash-filename"));
+
+            recordingHelper.uploadArchivedRecording(
+                    jvmId, new TestFileUpload(filename, recordingFile), metadata);
+
+            List<ArchivedRecordings.ArchivedRecording> all =
+                    recordingHelper.listArchivedRecordings((String) null);
+            List<ArchivedRecordings.ArchivedRecording> byJvm =
+                    recordingHelper.listArchivedRecordings(jvmId);
+
+            for (var listing : List.of(all, byJvm)) {
+                ArchivedRecordings.ArchivedRecording found =
+                        listing.stream()
+                                .filter(r -> jvmId.equals(r.jvmId()))
+                                .findFirst()
+                                .orElseThrow();
+                assertThat(found.name(), is(filename));
+                assertThat(found.downloadUrl(), is(recordingHelper.downloadUrl(jvmId, filename)));
+                assertThat(found.reportUrl(), is(recordingHelper.reportUrl(jvmId, filename)));
+                assertThat(found.metadata().labels().get("purpose"), is("slash-filename"));
+            }
+
+            assertThat(
+                    recordingHelper.getArchivedRecordingInfo(jvmId, filename).orElseThrow().name(),
+                    is(filename));
+        } finally {
+            recordingHelper.deleteArchivedRecording("slash-jvm-id", "dir/sub/slash-file.jfr");
+            Files.deleteIfExists(recordingFile);
+        }
+    }
+
+    @Test
     void shouldIncludeConfiguredDurationInActiveRecordingMetadata() throws Exception {
-        long recordingId = 42L;
+        UUID recordingId = UUID.randomUUID();
         long startTime = 123456789L;
         long duration = 98765L;
         ActiveRecording recording = new ActiveRecording();
@@ -142,7 +190,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
     @Test
     void shouldUseElapsedDurationInActiveRecordingMetadataForContinuousRecording()
             throws Exception {
-        long recordingId = 43L;
+        UUID recordingId = UUID.randomUUID();
         long startTime = Instant.now().minusSeconds(5).toEpochMilli();
         ActiveRecording recording = new ActiveRecording();
         recording.id = recordingId;
@@ -166,7 +214,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
     @Test
     void shouldUseMaxAgeAsDurationApproximationForContinuousRecording() throws Exception {
-        long recordingId = 44L;
+        UUID recordingId = UUID.randomUUID();
         long startTime = Instant.now().minusSeconds(3600).toEpochMilli();
         long maxAge = 5 * 60 * 1000L;
         ActiveRecording recording = new ActiveRecording();
@@ -240,12 +288,12 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
     @Test
     void shouldCloseRemoteSnapshotWhenStreamCannotBeOpened() throws Exception {
-        int targetId = defineSelfCustomTarget();
+        UUID targetId = defineSelfCustomTarget();
         shutdownScheduler();
 
         Target target =
                 QuarkusTransaction.requiringNew()
-                        .call(() -> Target.<Target>find("id", (long) targetId).singleResult());
+                        .call(() -> Target.<Target>find("id", targetId).singleResult());
 
         Mockito.doThrow(new IOException("openDirect failed"))
                 .when(remoteRecordingStreamFactory)
@@ -273,7 +321,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
     @Test
     public void shouldCleanupWhenSnapshotPersistenceFails() throws Exception {
-        int targetId = defineSelfCustomTarget();
+        UUID targetId = defineSelfCustomTarget();
         shutdownScheduler();
 
         // Mock ActiveRecording so we can throw when attempting to
@@ -288,7 +336,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
             Target target =
                     QuarkusTransaction.requiringNew()
-                            .call(() -> Target.<Target>find("id", (long) targetId).singleResult());
+                            .call(() -> Target.<Target>find("id", targetId).singleResult());
 
             assertThrows(
                     SnapshotCreationException.class,
@@ -375,7 +423,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
     @Test
     public void shouldCleanupWhenSnapshotConstructionFails() throws Exception {
-        int targetId = defineSelfCustomTarget();
+        UUID targetId = defineSelfCustomTarget();
         shutdownScheduler();
 
         try (MockedStatic<ActiveRecording> recordingMock =
@@ -386,7 +434,7 @@ class RecordingHelperTest extends AbstractTransactionalTestBase {
 
             Target target =
                     QuarkusTransaction.requiringNew()
-                            .call(() -> Target.<Target>find("id", (long) targetId).singleResult());
+                            .call(() -> Target.<Target>find("id", targetId).singleResult());
 
             assertThrows(
                     SnapshotCreationException.class,

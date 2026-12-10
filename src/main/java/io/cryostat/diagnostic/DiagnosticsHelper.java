@@ -50,6 +50,7 @@ import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.EventKind;
 import io.cryostat.targets.Target.TargetDiscovery;
 import io.cryostat.targets.TargetConnectionManager;
+import io.cryostat.util.ObjectKeys;
 import io.cryostat.ws.MessagingServer;
 import io.cryostat.ws.Notification;
 
@@ -199,10 +200,10 @@ public class DiagnosticsHelper {
         Target t =
                 QuarkusTransaction.joiningExisting()
                         .call(() -> Target.getTargetByJvmId(jvmId))
-                        .get();
+                        .orElse(null);
         if (Objects.isNull(t)) {
             log.errorv("jvmId {0} failed to resolve to target. Defaulting to uuid.", jvmId);
-            return uuid;
+            return uuid + extension;
         }
         return URLEncoder.encode(t.alias, StandardCharsets.UTF_8) + "_" + uuid + extension;
     }
@@ -550,7 +551,7 @@ public class DiagnosticsHelper {
 
     public String unifiedLogDownloadUrl(String jvmId, String filename) {
         return String.format(
-                "/api/beta/diagnostics/unified-logs/download/%s", encodedKey(jvmId, filename));
+                "/api/v5/diagnostics/unified-logs/download/%s", encodedKey(jvmId, filename));
     }
 
     public List<io.cryostat.diagnostic.Diagnostics.UnifiedLog> getUnifiedLogs(String jvmId) {
@@ -585,9 +586,9 @@ public class DiagnosticsHelper {
 
     private io.cryostat.diagnostic.Diagnostics.UnifiedLog convertUnifiedLog(S3Object object)
             throws Exception {
-        String[] parts = object.key().split("/", 2);
-        String jvmId = parts[0];
-        String filename = parts[1];
+        var key = ObjectKeys.split(object.key());
+        String jvmId = key.getKey();
+        String filename = key.getValue();
         Optional<Metadata> metadata = getUnifiedLogMetadata(storageKey(jvmId, filename));
         return new io.cryostat.diagnostic.Diagnostics.UnifiedLog(
                 jvmId,
@@ -629,9 +630,9 @@ public class DiagnosticsHelper {
     }
 
     private HeapDump convertHeapDump(S3Object object) throws Exception {
-        String[] parts = object.key().split("/", 2);
-        String jvmId = parts[0];
-        String uuid = parts[1];
+        var key = ObjectKeys.split(object.key());
+        String jvmId = key.getKey();
+        String uuid = key.getValue();
         Optional<Metadata> metadata = getHeapDumpMetadata(storageKey(jvmId, uuid));
         return new HeapDump(
                 jvmId,
@@ -643,9 +644,9 @@ public class DiagnosticsHelper {
     }
 
     private ThreadDump convertThreadDump(S3Object object) throws Exception {
-        String[] parts = object.key().split("/", 2);
-        String jvmId = parts[0];
-        String uuid = parts[1];
+        var key = ObjectKeys.split(object.key());
+        String jvmId = key.getKey();
+        String uuid = key.getValue();
         Optional<Metadata> metadata = getThreadDumpMetadata(storageKey(jvmId, uuid));
         return new ThreadDump(
                 jvmId,
@@ -796,12 +797,12 @@ public class DiagnosticsHelper {
 
     public String threadDumpDownloadUrl(String jvmId, String filename) {
         return String.format(
-                "/api/beta/diagnostics/threaddump/download/%s", encodedKey(jvmId, filename));
+                "/api/v5/diagnostics/thread-dump/download/%s", encodedKey(jvmId, filename));
     }
 
     public String heapDumpDownloadUrl(String jvmId, String filename) {
         return String.format(
-                "/api/beta/diagnostics/heapdump/download/%s", encodedKey(jvmId, filename));
+                "/api/v5/diagnostics/heap-dump/download/%s", encodedKey(jvmId, filename));
     }
 
     public String encodedKey(String jvmId, String uuid) {
@@ -811,11 +812,11 @@ public class DiagnosticsHelper {
     }
 
     public static String storageKey(String jvmId, String uuid) {
-        return (jvmId + "/" + uuid).strip();
+        return ObjectKeys.join(jvmId, uuid);
     }
 
     public String storageKey(Pair<String, String> pair) {
-        return storageKey(pair.getKey(), pair.getValue());
+        return ObjectKeys.join(pair);
     }
 
     public InputStream getThreadDumpStream(String jvmId, String threadDumpID) {
@@ -844,12 +845,7 @@ public class DiagnosticsHelper {
     }
 
     public Pair<String, String> decodedKey(String encodedKey) {
-        String key = new String(base64Url.decode(encodedKey), StandardCharsets.UTF_8);
-        String[] parts = key.split("/", 2);
-        if (parts.length != 2) {
-            throw new IllegalArgumentException();
-        }
-        return Pair.of(parts[0], parts[1]);
+        return ObjectKeys.split(new String(base64Url.decode(encodedKey), StandardCharsets.UTF_8));
     }
 
     public List<S3Object> listThreadDumps(Target target) {
