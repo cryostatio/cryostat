@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -73,6 +74,7 @@ import io.cryostat.recordings.ArchivedRecordings.ArchivedRecording;
 import io.cryostat.recordings.RecordingNotifications.ArchivedRecordingNotification;
 import io.cryostat.recordings.events.ActiveRecordingEvents;
 import io.cryostat.reports.AnalysisReportAggregator;
+import io.cryostat.storage.StorageConfiguration;
 import io.cryostat.targets.AgentConnection;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
@@ -190,6 +192,7 @@ public class RecordingHelper {
     @Inject Instance<ArchivedRecordingMetadataService> metadataService;
     @Inject Scheduler scheduler;
     @Inject S3Presigner presigner;
+    @Inject StorageConfiguration storageConfig;
 
     @Inject
     @Identifier(Producers.BASE64_URL)
@@ -201,9 +204,6 @@ public class RecordingHelper {
 
     @ConfigProperty(name = ConfigProperties.STORAGE_METADATA_ARCHIVES_STORAGE_MODE)
     String metadataStorageMode;
-
-    @ConfigProperty(name = ConfigProperties.AWS_BUCKET_NAME_ARCHIVES)
-    String archiveBucket;
 
     @ConfigProperty(name = ConfigProperties.CONNECTIONS_FAILED_TIMEOUT)
     Duration connectionFailedTimeout;
@@ -692,7 +692,7 @@ public class RecordingHelper {
                     JobBuilder.newJob(StopRecordingJob.class)
                             .withIdentity(key)
                             .usingJobData(JobInterruptMonitorPlugin.AUTO_INTERRUPTIBLE, "true")
-                            .usingJobData("recordingId", recording.id)
+                            .usingJobData("recordingId", recording.id.toString())
                             .build();
             try {
                 if (!scheduler.checkExists(key)) {
@@ -1102,10 +1102,18 @@ public class RecordingHelper {
     }
 
     public List<S3Object> listArchivedRecordingObjects(String jvmId) {
-        var builder = ListObjectsV2Request.builder().bucket(archiveBucket);
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
+        String archiveDir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS)
+                        .directoryName();
+        String prefix = archiveDir + "/";
         if (StringUtils.isNotBlank(jvmId)) {
-            builder = builder.prefix(jvmId + "/");
+            prefix += jvmId;
         }
+        var builder = ListObjectsV2Request.builder().bucket(archiveBucket).prefix(prefix);
         var paginator = storage.listObjectsV2Paginator(builder.build());
         return paginator.contents().stream().toList();
     }
@@ -1116,8 +1124,8 @@ public class RecordingHelper {
                         item -> {
                             String path = item.key().strip();
                             String[] parts = path.split("/");
-                            String effectiveJvmId = parts[0];
-                            String filename = parts[1];
+                            String effectiveJvmId = parts[1];
+                            String filename = parts[2];
                             Metadata metadata =
                                     getArchivedRecordingMetadata(effectiveJvmId, filename)
                                             .orElseGet(Metadata::empty);
@@ -1147,8 +1155,11 @@ public class RecordingHelper {
         String timestamp = now.truncatedTo(ChronoUnit.SECONDS).toString().replaceAll("[-:]+", "");
         String filename =
                 String.format("%s_%s_%s.jfr", transformedAlias, recording.name, timestamp);
-        String key = archivedRecordingKey(recording.target.jvmId, filename);
+        String key = archivedRecordingStorageKey(recording.target.jvmId, filename);
         try (var stream = getActiveInputStream(recording, uploadFailedTimeout)) {
+            String archiveBucket =
+                    storageConfig.getBucketName(
+                            ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
             PutObjectRequest.Builder builder =
                     PutObjectRequest.builder()
                             .bucket(archiveBucket)
@@ -1212,13 +1223,13 @@ public class RecordingHelper {
                 .filter(
                         item -> {
                             String objectName = item.key().strip();
-                            String f = objectName.split("/")[1];
+                            String f = objectName.split("/")[2];
                             return Objects.equals(filename, f);
                         })
                 .map(
                         item -> {
                             String objectName = item.key().strip();
-                            String f = objectName.split("/")[1];
+                            String f = objectName.split("/")[2];
                             Metadata metadata =
                                     getArchivedRecordingMetadata(jvmId, f)
                                             .orElseGet(Metadata::empty);
@@ -1235,11 +1246,17 @@ public class RecordingHelper {
     }
 
     public Optional<Metadata> getArchivedRecordingMetadata(String jvmId, String filename) {
-        return getArchivedRecordingMetadata(archivedRecordingKey(jvmId, filename));
+        if (storageMode() == ArchivedRecordingMetadataService.StorageMode.BUCKET) {
+            return getArchivedRecordingMetadata(archivedRecordingKey(jvmId, filename));
+        }
+        return getArchivedRecordingMetadata(archivedRecordingStorageKey(jvmId, filename));
     }
 
     public Optional<Metadata> getArchivedRecordingMetadata(String storageKey) {
         try {
+            String archiveBucket =
+                    storageConfig.getBucketName(
+                            ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
             switch (storageMode()) {
                 case TAGGING:
                     return Optional.of(
@@ -1287,6 +1304,14 @@ public class RecordingHelper {
         return archivedRecordingKey(pair.getKey(), pair.getValue());
     }
 
+    public String archivedRecordingStorageKey(String jvmId, String filename) {
+        String dir =
+                storageConfig
+                        .getStorageInfo(ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS)
+                        .directoryName();
+        return (dir + "/" + archivedRecordingKey(jvmId, filename)).strip();
+    }
+
     public String encodedKey(String jvmId, String filename) {
         Objects.requireNonNull(jvmId);
         Objects.requireNonNull(filename);
@@ -1313,12 +1338,12 @@ public class RecordingHelper {
         return getActiveInputStream(recording.target.id, recording.remoteId, timeout);
     }
 
-    public InputStream getActiveInputStream(long targetId, long remoteId, Duration timeout)
+    public InputStream getActiveInputStream(UUID targetId, long remoteId, Duration timeout)
             throws Exception {
         return QuarkusTransaction.joiningExisting()
                 .call(
                         () -> {
-                            var target = Target.getTargetById(targetId);
+                            var target = Target.<Target>findById(targetId);
                             var recording = target.getRecordingById(remoteId);
                             return remoteRecordingStreamFactory.open(recording, timeout);
                         });
@@ -1329,7 +1354,11 @@ public class RecordingHelper {
     }
 
     public InputStream getArchivedRecordingStream(String encodedKey) {
-        String key = new String(base64Url.decode(encodedKey), StandardCharsets.UTF_8);
+        Pair<String, String> pair = decodedKey(encodedKey);
+        String key = archivedRecordingStorageKey(pair.getKey(), pair.getValue());
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
 
         GetObjectRequest getRequest =
                 GetObjectRequest.builder().bucket(archiveBucket).key(key).build();
@@ -1338,20 +1367,20 @@ public class RecordingHelper {
     }
 
     public String downloadUrl(ActiveRecording recording) {
-        return String.format("/api/v4/activedownload/%d", recording.id);
+        return String.format("/api/v5/active-download/%s", recording.id);
     }
 
     public String downloadUrl(String jvmId, String filename) {
-        return String.format("/api/v4/download/%s", encodedKey(jvmId, filename));
+        return String.format("/api/v5/download/%s", encodedKey(jvmId, filename));
     }
 
     public String reportUrl(ActiveRecording recording) {
         return String.format(
-                "/api/v4/targets/%d/reports/%d", recording.target.id, recording.remoteId);
+                "/api/v5/targets/%s/reports/%d", recording.target.jvmId, recording.remoteId);
     }
 
     public String reportUrl(String jvmId, String filename) {
-        return String.format("/api/v4/reports/%s", encodedKey(jvmId, filename));
+        return String.format("/api/v5/reports/%s", encodedKey(jvmId, filename));
     }
 
     void safeCloseRecording(JFRConnection conn, IRecordingDescriptor rec) {
@@ -1365,7 +1394,10 @@ public class RecordingHelper {
     }
 
     public HeadObjectResponse assertArchivedRecordingExists(String jvmId, String filename) {
-        var key = archivedRecordingKey(jvmId, filename);
+        var key = archivedRecordingStorageKey(jvmId, filename);
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
         var resp =
                 storage.headObject(
                         HeadObjectRequest.builder().bucket(archiveBucket).key(key).build());
@@ -1383,7 +1415,10 @@ public class RecordingHelper {
         var metadata = getArchivedRecordingMetadata(jvmId, filename).orElseGet(Metadata::empty);
         var target = Target.getTargetByJvmId(jvmId);
 
-        var key = archivedRecordingKey(jvmId, filename);
+        var key = archivedRecordingStorageKey(jvmId, filename);
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
 
         var resp =
                 storage.deleteObject(
@@ -1495,7 +1530,7 @@ public class RecordingHelper {
     }
 
     public ActiveRecording updateRecordingMetadata(
-            long recordingId, Map<String, String> newLabels) {
+            UUID recordingId, Map<String, String> newLabels) {
         return QuarkusTransaction.joiningExisting()
                 .call(
                         () -> {
@@ -1509,7 +1544,7 @@ public class RecordingHelper {
 
                                 metadataUpdatedEvent.fire(
                                         new ActiveRecordingEvents.ActiveRecordingMetadataUpdated(
-                                                recording.id.longValue(),
+                                                recording.id,
                                                 new ActiveRecordingEvents.ActiveRecordingSnapshot(
                                                         recording.target.connectUrl.toString(),
                                                         toExternalForm(recording),
@@ -1542,12 +1577,15 @@ public class RecordingHelper {
             }
             Map<String, String> labels = new HashMap<>(metadata.labels());
             labels.put("jvmId", jvmId);
-            Long activeRecordingId =
+            UUID activeRecordingId =
                     Optional.ofNullable(labels.get(ACTIVE_RECORDING_ID_LABEL))
-                            .map(Long::valueOf)
+                            .map(UUID::fromString)
                             .orElse(null);
             Metadata resolvedMetadata = new Metadata(labels);
-            String key = archivedRecordingKey(jvmId, filename);
+            String key = archivedRecordingStorageKey(jvmId, filename);
+            String archiveBucket =
+                    storageConfig.getBucketName(
+                            ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
             Builder requestBuilder =
                     PutObjectRequest.builder()
                             .bucket(archiveBucket)
@@ -1622,7 +1660,10 @@ public class RecordingHelper {
         Map<String, String> labels = new HashMap<>(metadata.labels());
         labels.put("jvmId", jvmId);
         Metadata resolvedMetadata = new Metadata(labels);
-        String key = archivedRecordingKey(jvmId, filename);
+        String key = archivedRecordingStorageKey(jvmId, filename);
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
         Builder requestBuilder =
                 PutObjectRequest.builder()
                         .bucket(archiveBucket)
@@ -1749,6 +1790,9 @@ public class RecordingHelper {
     }
 
     private void deleteUploadedRecording(String key) {
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
         DeleteObjectRequest requestBuilder =
                 DeleteObjectRequest.builder().bucket(archiveBucket).key(key).build();
         storage.deleteObject(requestBuilder);
@@ -1756,18 +1800,22 @@ public class RecordingHelper {
 
     public ArchivedRecording updateArchivedRecordingMetadata(
             String jvmId, String filename, Map<String, String> updatedLabels) throws IOException {
-        String key = archivedRecordingKey(jvmId, filename);
-        Optional<Metadata> existingMetadataOpt = getArchivedRecordingMetadata(key);
+        Optional<Metadata> existingMetadataOpt = getArchivedRecordingMetadata(jvmId, filename);
 
         if (existingMetadataOpt.isEmpty()) {
             throw new NotFoundException(
-                    "Could not find metadata for archived recording with key: " + key);
+                    "Could not find metadata for archived recording with key: "
+                            + archivedRecordingKey(jvmId, filename));
         }
 
         Metadata updatedMetadata = new Metadata(updatedLabels);
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
 
         switch (storageMode()) {
             case TAGGING:
+                String key = archivedRecordingStorageKey(jvmId, filename);
                 Tagging tagging = createMetadataTagging(updatedMetadata);
                 storage.putObjectTagging(
                         PutObjectTaggingRequest.builder()
@@ -1820,14 +1868,12 @@ public class RecordingHelper {
                 new Notification(event.category().category(), event.payload()));
     }
 
-    public Uni<String> uploadToJFRDatasource(long targetEntityId, long remoteId) throws Exception {
+    public Uni<String> uploadToJFRDatasource(String jvmId, long remoteId) throws Exception {
         InputStream is =
                 QuarkusTransaction.joiningExisting()
                         .call(
                                 () -> {
-                                    Target target = Target.getTargetById(targetEntityId);
-                                    Objects.requireNonNull(
-                                            target, "Target from targetId not found");
+                                    Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
                                     ActiveRecording recording = target.getRecordingById(remoteId);
                                     Objects.requireNonNull(
                                             recording, "ActiveRecording from remoteId not found");
@@ -1845,10 +1891,13 @@ public class RecordingHelper {
         if (usePresignedTransfer) {
             return uploadPresignedToJFRDatasource(key.getKey(), key.getValue());
         } else {
+            String archiveBucket =
+                    storageConfig.getBucketName(
+                            ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
             GetObjectRequest getRequest =
                     GetObjectRequest.builder()
                             .bucket(archiveBucket)
-                            .key(archivedRecordingKey(key))
+                            .key(archivedRecordingStorageKey(key.getKey(), key.getValue()))
                             .build();
             return uploadToJFRDatasource(storage.getObject(getRequest));
         }
@@ -1883,10 +1932,13 @@ public class RecordingHelper {
 
     private URI getPresignedPath(String jvmId, String filename) throws URISyntaxException {
         logger.infov("Handling presigned download request for {0}/{1}", jvmId, filename);
+        String archiveBucket =
+                storageConfig.getBucketName(
+                        ConfigProperties.StorageResourceType.ARCHIVED_RECORDINGS);
         GetObjectRequest getRequest =
                 GetObjectRequest.builder()
                         .bucket(archiveBucket)
-                        .key(RecordingHelper.archivedRecordingKey(Pair.of(jvmId, filename)))
+                        .key(archivedRecordingStorageKey(jvmId, filename))
                         .build();
         GetObjectPresignRequest presignRequest =
                 GetObjectPresignRequest.builder()
@@ -1943,7 +1995,12 @@ public class RecordingHelper {
         public void execute(JobExecutionContext ctx) throws JobExecutionException {
             try {
                 ActiveRecording recording =
-                        ActiveRecording.find("id", ctx.getMergedJobDataMap().get("recordingId"))
+                        ActiveRecording.find(
+                                        "id",
+                                        UUID.fromString(
+                                                (String)
+                                                        ctx.getMergedJobDataMap()
+                                                                .get("recordingId")))
                                 .singleResult();
                 recordingHelper.stopRecording(recording).await().atMost(connectionFailedTimeout);
             } catch (Exception e) {
