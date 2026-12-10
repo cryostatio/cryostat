@@ -81,6 +81,8 @@ public class MatchExpressionsTest extends AbstractTransactionalTestBase {
                 "this is garbage | 400 | false",
                 "target.alias == 'selftest' | 200 | true",
                 "target.alias == '' | 200 | false",
+                "target.id.size() == 36 | 200 | true",
+                "target.id == '' | 200 | false",
                 "jfrEventTypeIds(target).exists(x, x.contains('jdk')) | 200 | true",
                 "jfrEventTypeIds(target).exists(t, t.contains('nonsense')) | 200 | false",
                 "jfrEventTypeIds(target).exists(x, t.contains('wrong binding')) | 400 | false",
