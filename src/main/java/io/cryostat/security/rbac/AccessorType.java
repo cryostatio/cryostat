@@ -13,20 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.cryostat;
+package io.cryostat.security.rbac;
 
-import static io.restassured.RestAssured.when;
-
-import io.quarkus.test.common.http.TestHTTPEndpoint;
-import io.quarkus.test.junit.QuarkusTest;
-import org.junit.jupiter.api.Test;
-
-@QuarkusTest
-@TestHTTPEndpoint(Liveness.class)
-public class LivenessTest {
-
-    @Test
-    public void testHealthLiveness() {
-        when().get("/health/liveness").then().statusCode(204);
-    }
+/** Specifies how a named jvmId accessor is retrieved from a response collection item. */
+public enum AccessorType {
+    /** The jvmId is exposed as a public instance field (e.g. {@code item.jvmId}). */
+    FIELD,
+    /**
+     * The jvmId is exposed as a no-arg instance method (e.g. a record accessor {@code
+     * item.jvmId()}).
+     */
+    METHOD
 }

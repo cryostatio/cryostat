@@ -27,6 +27,7 @@ import javax.management.InstanceNotFoundException;
 import io.cryostat.core.jmcagent.Event;
 import io.cryostat.core.jmcagent.ProbeTemplate;
 import io.cryostat.libcryostat.sys.FileSystem;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.TargetConnectionManager;
 import io.cryostat.ws.MessagingServer;
@@ -51,7 +52,7 @@ import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestPath;
 import org.xml.sax.SAXException;
 
-@Path("")
+@Path("/api/v5/targets/{jvmId}/jmc-agent/probes")
 public class JMCAgentProbes {
 
     private static final String PROBES_REMOVED_CATEGORY = "ProbesRemoved";
@@ -74,15 +75,16 @@ public class JMCAgentProbes {
     @PermissionsAllowed(
             value = {"targets:read", "jmcagent:write"},
             inclusive = true)
-    @Path("/api/v4/targets/{id}/probes/{probeTemplateName}")
+    @TargetScoped
+    @Path("/{probeTemplateName}")
     @Operation(
             summary = "Activate a probe template on the specified target",
             description =
                     """
                     Activate a probe template (specified by template name) on the specified target (specified by ID).
                     """)
-    public void postProbe(@RestPath long id, @RestPath String probeTemplateName) {
-        Target target = Target.getTargetById(id);
+    public void postProbe(@RestPath String jvmId, @RestPath String probeTemplateName) {
+        Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
 
         String templateContent;
         try {
@@ -135,10 +137,10 @@ public class JMCAgentProbes {
     @PermissionsAllowed(
             value = {"targets:read", "jmcagent:write"},
             inclusive = true)
-    @Path("/api/v4/targets/{id}/probes")
+    @TargetScoped
     @Operation(summary = "Remove all loaded probes from the specified target")
-    public void deleteProbe(@RestPath long id) {
-        Target target = Target.getTargetById(id);
+    public void deleteProbe(@RestPath String jvmId) {
+        Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
         connectionManager.executeConnectedTask(
                 target,
                 connection -> {
@@ -172,10 +174,10 @@ public class JMCAgentProbes {
     @PermissionsAllowed(
             value = {"targets:read", "jmcagent:read"},
             inclusive = true)
-    @Path("/api/v4/targets/{id}/probes")
+    @TargetScoped
     @Operation(summary = "List loaded probes on the specified target")
-    public List<ProbeResponse> getProbes(@RestPath long id) {
-        Target target = Target.getTargetById(id);
+    public List<ProbeResponse> getProbes(@RestPath String jvmId) {
+        Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
         return connectionManager.<List<ProbeResponse>>executeConnectedTask(
                 target,
                 connection -> {

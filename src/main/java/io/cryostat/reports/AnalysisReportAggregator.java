@@ -37,6 +37,8 @@ import io.cryostat.recordings.LongRunningRequestGenerator.ActiveReportCompletion
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportCompletion;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportRequest;
 import io.cryostat.recordings.RecordingHelper;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -68,7 +70,7 @@ import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestResponse;
 
-@Path("/api/v4.1/metrics/reports")
+@Path("/api/v5/metrics/reports")
 public class AnalysisReportAggregator {
 
     @Inject EventBus bus;
@@ -83,6 +85,7 @@ public class AnalysisReportAggregator {
     Cache cache;
 
     @Inject RecordingHelper recordingHelper;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @ConsumeEvent(value = ActiveRecordings.ARCHIVED_RECORDING_CREATED, blocking = true)
     public void onMessage(ArchivedRecording recording) {
@@ -229,10 +232,15 @@ public class AnalysisReportAggregator {
         }
         var multis =
                 cache.as(CaffeineCache.class).keySet().stream()
+                        .map(k -> (String) k)
+                        .filter(
+                                jvmId ->
+                                        namespaceAuthorizationHelper.isAuthorizedForJvmId(
+                                                jvmId, "reports", "read"))
                         .map(
-                                k ->
+                                jvmId ->
                                         Multi.createFrom()
-                                                .uni(getOrCreateEntry((String) k))
+                                                .uni(getOrCreateEntry(jvmId))
                                                 .filter(
                                                         e ->
                                                                 e.report().values().stream()
@@ -251,6 +259,7 @@ public class AnalysisReportAggregator {
     @PermissionsAllowed(
             value = {"reports:read", "targets:read"},
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Retrieve the latest aggregate report data for the specified target",
             description =

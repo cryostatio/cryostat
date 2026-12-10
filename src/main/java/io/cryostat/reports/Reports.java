@@ -35,6 +35,9 @@ import io.cryostat.recordings.LongRunningRequestGenerator.ActiveReportRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchiveRequest;
 import io.cryostat.recordings.LongRunningRequestGenerator.ArchivedReportRequest;
 import io.cryostat.recordings.RecordingHelper;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 
@@ -43,6 +46,7 @@ import io.smallrye.common.annotation.Blocking;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.vertx.core.http.HttpServerResponse;
+import io.vertx.ext.web.RoutingContext;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -86,11 +90,13 @@ public class Reports {
     @Inject AnalysisReportAggregator reportAggregator;
     @Inject EventBus bus;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject RoutingContext routingContext;
     @Inject Logger logger;
 
     @GET
     @Blocking
-    @Path("/api/v4/reports/{encodedKey}")
+    @Path("/api/v5/reports/{encodedKey}")
     @PermissionsAllowed(value = "reports:read", inclusive = true)
     @Operation(
             summary = "Get an automated analysis report",
@@ -124,6 +130,10 @@ public class Reports {
             @QueryParam("filter") @DefaultValue("") String filter) {
         var pair = helper.decodedKey(encodedKey);
 
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(pair.getKey());
+        userAuthorizer.assertAuthorized("reports", "read", namespace, rawToken);
+
         // Check if we have a cached result already for this report
         if (reportsService.keyExists(pair.getKey(), pair.getValue())) {
             return Response.ok(
@@ -149,12 +159,12 @@ public class Reports {
         return Response.ok(request.id(), MediaType.TEXT_PLAIN)
                 .status(202)
                 .location(
-                        UriBuilder.fromUri(String.format("/api/v4/reports/%s", encodedKey)).build())
+                        UriBuilder.fromUri(String.format("/api/v5/reports/%s", encodedKey)).build())
                 .build();
     }
 
     @GET
-    @Path("/api/v4.1/reports_rules")
+    @Path("/api/v5/reports/rules")
     @PermissionsAllowed(value = "reports:read", inclusive = true)
     public Stream<ReportRule> listReportRules() {
         return RuleRegistry.getRules().stream()
@@ -165,7 +175,7 @@ public class Reports {
     @POST
     @Blocking
     @Transactional
-    @Path("/api/v4.1/targets/{targetId}/reports")
+    @Path("/api/v5/targets/{jvmId}/reports")
     @PermissionsAllowed(
             value = {
                 "targets:read",
@@ -175,6 +185,7 @@ public class Reports {
                 "reports:write"
             },
             inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Perform \"target analysis\" on the specified target",
             description =
@@ -193,12 +204,12 @@ public class Reports {
                             schema = @Schema(implementation = String.class, format = "uuid")))
     public Response analyze(
             @Context HttpServerResponse response,
-            @RestPath long targetId,
+            @RestPath String jvmId,
             @QueryParam("clean") @DefaultValue("true") boolean clean) {
         if (clean) {
             userAuthorizer.assertAuthorized("activerecordings", "delete");
         }
-        var target = Target.getTargetById(targetId);
+        var target = Target.getTargetByJvmId(jvmId).orElseThrow();
         var jobId = UUID.randomUUID().toString();
         response.bodyEndHandler(
                 (v) -> {
@@ -222,16 +233,18 @@ public class Reports {
         return Response.ok(jobId, MediaType.TEXT_PLAIN)
                 .status(Response.Status.ACCEPTED)
                 .location(
-                        UriBuilder.fromUri(String.format("/api/v4.1/targets/%d/reports", targetId))
+                        UriBuilder.fromUri(
+                                        String.format("/api/v5/targets/%s/reports", target.jvmId))
                                 .build())
                 .build();
     }
 
     @GET
     @Blocking
-    @Path("/api/v4.1/targets/{targetId}/reports")
+    @Path("/api/v5/targets/{jvmId}/reports")
     @Produces(MediaType.APPLICATION_JSON)
     @PermissionsAllowed(value = "reports:read", inclusive = true)
+    @TargetScoped
     @Operation(
             summary = "Retrieve current automated analysis report for a target",
             description =
@@ -240,8 +253,8 @@ public class Reports {
                     report currently exists for the specified target then the response will be an HTTP 404 Not Found,
                     and automated analysis report generation will not be triggered.
                     """)
-    public Uni<RestResponse<Map<String, AnalysisResult>>> getCached(@RestPath long targetId) {
-        var target = Target.getTargetById(targetId);
+    public Uni<RestResponse<Map<String, AnalysisResult>>> getCached(@RestPath String jvmId) {
+        var target = Target.getTargetByJvmId(jvmId).orElseThrow();
         return reportAggregator
                 .getEntry(target.jvmId)
                 .onItem()
@@ -261,8 +274,9 @@ public class Reports {
 
     @GET
     @Blocking
-    @Path("/api/v4/targets/{targetId}/reports/{recordingId}")
+    @Path("/api/v5/targets/{jvmId}/reports/{recordingId}")
     @PermissionsAllowed(value = "reports:read", inclusive = true)
+    @TargetScoped
     @Operation(
             summary =
                     "Get an automated analysis report for a particular recording on the specified"
@@ -290,11 +304,11 @@ public class Reports {
                             schema = @Schema(implementation = String.class, format = "uuid")))
     public Response getActive(
             @Context HttpServerResponse response,
-            @RestPath long targetId,
+            @RestPath String jvmId,
             @RestPath long recordingId,
             @QueryParam("filter") @DefaultValue("") String filter)
             throws Exception {
-        var target = Target.getTargetById(targetId);
+        var target = Target.getTargetByJvmId(jvmId).orElseThrow();
         var recording = target.getRecordingById(recordingId);
         if (recording == null) {
             throw new NotFoundException();
@@ -327,8 +341,8 @@ public class Reports {
                 .location(
                         UriBuilder.fromUri(
                                         String.format(
-                                                "/api/v4/targets/%d/reports/%d",
-                                                target.id, recordingId))
+                                                "/api/v5/targets/%s/reports/%d",
+                                                target.jvmId, recordingId))
                                 .build())
                 .build();
     }

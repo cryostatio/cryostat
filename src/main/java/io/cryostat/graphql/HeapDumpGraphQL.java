@@ -33,6 +33,8 @@ import io.cryostat.graphql.matchers.LabelSelectorMatcher;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.LongRunningRequestGenerator;
 import io.cryostat.recordings.LongRunningRequestGenerator.HeapDumpRequest;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import io.smallrye.graphql.api.Nullable;
@@ -53,6 +55,7 @@ public class HeapDumpGraphQL {
     @Inject DiagnosticsHelper diagnosticsHelper;
     @Inject EventBus bus;
     @Inject Logger log;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @Query("heapDumps")
     @RequiresPermission("heapdumps:read")
@@ -62,6 +65,10 @@ public class HeapDumpGraphQL {
         r.data =
                 diagnosticsHelper.getHeapDumps(filter == null ? null : filter.sourceTarget).stream()
                         .filter(v -> filter == null ? true : filter.test(v))
+                        .filter(
+                                v ->
+                                        namespaceAuthorizationHelper.isAuthorizedForJvmId(
+                                                v.jvmId(), "heapdumps", "read"))
                         .toList();
         r.aggregate = HeapDumpAggregateInfo.fromArchived(r.data);
         return r;
@@ -82,6 +89,10 @@ public class HeapDumpGraphQL {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "heapdumps", "write"))
                         .toList();
         var jobIds = new ArrayList<String>();
         for (var t : list) {
@@ -113,6 +124,10 @@ public class HeapDumpGraphQL {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "heapdumps", "delete"))
                         .flatMap(
                                 t ->
                                         diagnosticsHelper.getHeapDumps(t).stream()
@@ -126,6 +141,7 @@ public class HeapDumpGraphQL {
 
     @NonNull
     @RequiresPermission("heapdumps:delete")
+    @NamespaceScoped
     @Description("Delete a heap dump")
     public HeapDump doDelete(@Source HeapDump dump) throws IOException {
         diagnosticsHelper.deleteHeapDump(dump.jvmId(), dump.heapDumpId());
@@ -134,6 +150,7 @@ public class HeapDumpGraphQL {
 
     @NonNull
     @RequiresPermission("heapdumps:write")
+    @NamespaceScoped
     @Description("Update the metadata for a heap dump")
     public HeapDump doPutMetadata(@Source HeapDump heapDump, MetadataLabels metadataInput)
             throws IOException {

@@ -20,6 +20,7 @@ import java.time.Duration;
 import io.cryostat.ConfigProperties;
 import io.cryostat.recordings.ActiveRecordings.LinkedRecordingDescriptor;
 import io.cryostat.recordings.RecordingHelper.SnapshotCreationException;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.targets.Target;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -35,7 +36,7 @@ import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.RestResponse.ResponseBuilder;
 
-@Path("/api/v4/targets/{targetId}/snapshot")
+@Path("/api/v5/targets/{jvmId}/recordings/snapshot")
 public class Snapshots {
 
     @Inject RecordingHelper recordingHelper;
@@ -50,11 +51,12 @@ public class Snapshots {
     @PermissionsAllowed(
             value = {"targets:read", "activerecordings:write"},
             inclusive = true)
+    @TargetScoped
     @Operation(summary = "Create a JFR Snapshot on the specified target")
-    public RestResponse<LinkedRecordingDescriptor> createSnapshotUsingTargetId(
-            @RestPath long targetId) throws Exception {
+    public RestResponse<LinkedRecordingDescriptor> createSnapshot(@RestPath String jvmId)
+            throws Exception {
         return recordingHelper
-                .createSnapshot(Target.find("id", targetId).singleResult())
+                .createSnapshot(Target.getTargetByJvmId(jvmId).orElseThrow())
                 .onItem()
                 .transform(
                         recording ->

@@ -25,6 +25,8 @@ import io.cryostat.diagnostic.DiagnosticsHelper;
 import io.cryostat.graphql.TargetNodes.UnifiedLogAggregateInfo;
 import io.cryostat.graphql.TargetNodes.UnifiedLogs;
 import io.cryostat.graphql.matchers.LabelSelectorMatcher;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import io.smallrye.graphql.api.Nullable;
@@ -41,6 +43,7 @@ public class UnifiedLogsGraphQL {
 
     @Inject DiagnosticsHelper diagnosticsHelper;
     @Inject Logger log;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @Query("unifiedLogs")
     @RequiresPermission("unifiedlogs:read")
@@ -52,6 +55,10 @@ public class UnifiedLogsGraphQL {
                         .getUnifiedLogs(filter == null ? null : filter.sourceTarget)
                         .stream()
                         .filter(v -> filter == null ? true : filter.test(v))
+                        .filter(
+                                v ->
+                                        namespaceAuthorizationHelper.isAuthorizedForJvmId(
+                                                v.jvmId(), "unifiedlogs", "read"))
                         .toList();
         r.aggregate = UnifiedLogAggregateInfo.fromArchived(r.data);
         return r;
@@ -59,6 +66,7 @@ public class UnifiedLogsGraphQL {
 
     @NonNull
     @RequiresPermission("unifiedlogs:delete")
+    @NamespaceScoped
     @Description("Delete a unified log")
     public UnifiedLog doDelete(@Source UnifiedLog log) throws IOException {
         diagnosticsHelper.deleteUnifiedLog(log.jvmId(), log.unifiedLogId());

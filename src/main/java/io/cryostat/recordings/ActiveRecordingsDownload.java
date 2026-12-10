@@ -16,13 +16,18 @@
 package io.cryostat.recordings;
 
 import java.io.InputStream;
+import java.util.UUID;
 
 import io.cryostat.Producers;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.util.HttpMimeType;
 
 import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import io.smallrye.common.annotation.Identifier;
+import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -34,10 +39,13 @@ import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.RestResponse.ResponseBuilder;
 
-@Path("/api/v4/activedownload/{id}")
+@Path("/api/v5/active-download/{id}")
 public class ActiveRecordingsDownload {
 
     @Inject RecordingHelper recordingHelper;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject UserAuthorizer userAuthorizer;
+    @Inject RoutingContext routingContext;
     @Inject Logger logger;
 
     @Inject
@@ -56,8 +64,11 @@ public class ActiveRecordingsDownload {
                     format for that recording. The client can feed this data to other tooling which ingests the JFR
                     binary file format.
                     """)
-    public RestResponse<InputStream> handleActiveDownload(@RestPath long id) throws Exception {
+    public RestResponse<InputStream> handleActiveDownload(@RestPath UUID id) throws Exception {
         ActiveRecording recording = ActiveRecording.find("id", id).singleResult();
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        String namespace = securityContextResolver.resolveNamespace(recording.target.jvmId);
+        userAuthorizer.assertAuthorized("activerecordings", "read", namespace, rawToken);
         return ResponseBuilder.<InputStream>ok()
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,

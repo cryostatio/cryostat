@@ -15,6 +15,7 @@
  */
 package io.cryostat.graphql;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,10 +23,17 @@ import java.util.function.Predicate;
 
 import io.cryostat.discovery.DiscoveryNode;
 import io.cryostat.graphql.matchers.LabelSelectorMatcher;
+import io.cryostat.security.rbac.RbacConfig;
+import io.cryostat.security.rbac.RbacMode;
+import io.cryostat.security.rbac.SecurityContextResolver;
+import io.cryostat.security.rbac.SsarAuthorizer;
+import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.smallrye.graphql.api.Nullable;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.inject.Inject;
 import org.eclipse.microprofile.graphql.Description;
 import org.eclipse.microprofile.graphql.GraphQLApi;
 import org.eclipse.microprofile.graphql.Query;
@@ -35,11 +43,22 @@ import org.hibernate.Hibernate;
 @GraphQLApi
 public class RootNode {
 
+    @Inject UserAuthorizer userAuthorizer;
+    @Inject SecurityContextResolver securityContextResolver;
+    @Inject RbacConfig rbacConfig;
+    @Inject RoutingContext routingContext;
+
     @Query("rootNode")
     @RequiresPermission("discoverynodes:read")
     @Description("Get the root target discovery node")
     public DiscoveryNode getRootNode() {
-        return DiscoveryNode.getUniverse();
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
+        return filterAuthorizedTargets(
+                DiscoveryNode.getUniverse(),
+                userAuthorizer,
+                securityContextResolver,
+                rbacConfig,
+                rawToken);
     }
 
     @RequiresPermission("discoverynodes:read")
@@ -51,6 +70,7 @@ public class RootNode {
         // TODO do this filtering at the database query level as much as possible. As is, this will
         // load the entire discovery tree out of the database, then perform the filtering at the
         // application level.
+        String rawToken = (String) routingContext.get(SsarAuthorizer.ATTR_RAW_ACCESS_TOKEN);
         return QuarkusTransaction.requiringNew()
                 .call(
                         () -> {
@@ -70,8 +90,74 @@ public class RootNode {
                                     });
                             return descendants.stream()
                                     .filter(n -> filter == null ? true : filter.test(n))
+                                    .filter(
+                                            n ->
+                                                    rbacConfig.mode() != RbacMode.OPENSHIFT
+                                                            || userAuthorizer.isAuthorized(
+                                                                    "targets",
+                                                                    "read",
+                                                                    securityContextResolver
+                                                                            .resolveNamespace(
+                                                                                    n.target.jvmId),
+                                                                    rawToken))
                                     .toList();
                         });
+    }
+
+    /**
+     * Returns a copy of {@code node} with any subtree rooted at a target the caller is not
+     * authorized to view (per {@code targets:read} in that target's resolved namespace) pruned out.
+     * A no-op outside {@link RbacMode#OPENSHIFT}, returning {@code node} unchanged.
+     *
+     * <p>This is a GraphQL-tree-shaped analogue of the REST {@code Discovery.filterNodeDfs}
+     * mechanism, simplified to gate on any node carrying a non-null {@code target} rather than
+     * distinguishing Kubernetes-specific node types, since this tree is walked generically here
+     * rather than through the Kubernetes discovery realm structure.
+     */
+    static DiscoveryNode filterAuthorizedTargets(
+            DiscoveryNode node,
+            UserAuthorizer userAuthorizer,
+            SecurityContextResolver securityContextResolver,
+            RbacConfig rbacConfig,
+            String rawToken) {
+        if (rbacConfig.mode() != RbacMode.OPENSHIFT) {
+            return node;
+        }
+        return filterAuthorizedTargetsDfs(node, userAuthorizer, securityContextResolver, rawToken);
+    }
+
+    private static DiscoveryNode filterAuthorizedTargetsDfs(
+            DiscoveryNode node,
+            UserAuthorizer userAuthorizer,
+            SecurityContextResolver securityContextResolver,
+            String rawToken) {
+        DiscoveryNode copy = copyNode(node);
+        if (node.children == null) {
+            return copy;
+        }
+        for (DiscoveryNode child : node.children) {
+            if (child.target != null) {
+                String namespace = securityContextResolver.resolveNamespace(child.target.jvmId);
+                if (!userAuthorizer.isAuthorized("targets", "read", namespace, rawToken)) {
+                    continue;
+                }
+            }
+            copy.children.add(
+                    filterAuthorizedTargetsDfs(
+                            child, userAuthorizer, securityContextResolver, rawToken));
+        }
+        return copy;
+    }
+
+    private static DiscoveryNode copyNode(DiscoveryNode node) {
+        DiscoveryNode copy = new DiscoveryNode();
+        copy.id = node.id;
+        copy.name = node.name;
+        copy.nodeType = node.nodeType;
+        copy.labels = node.labels;
+        copy.target = node.target;
+        copy.children = new ArrayList<>();
+        return copy;
     }
 
     static Set<DiscoveryNode> recurseChildren(DiscoveryNode node, Predicate<DiscoveryNode> p) {
@@ -92,10 +178,10 @@ public class RootNode {
     }
 
     public static class DiscoveryNodeFilter implements Predicate<DiscoveryNode> {
-        public @Nullable Long id;
-        public @Nullable List<Long> ids;
-        public @Nullable Long targetId;
-        public @Nullable List<Long> targetIds;
+        public @Nullable String id;
+        public @Nullable List<String> ids;
+        public @Nullable String targetId;
+        public @Nullable List<String> targetIds;
         public @Nullable String jvmId;
         public @Nullable List<String> jvmIds;
         public @Nullable String name;
@@ -108,16 +194,26 @@ public class RootNode {
 
         @Override
         public boolean test(DiscoveryNode t) {
-            Predicate<DiscoveryNode> matchesId = n -> id == null || id.equals(n.id);
-            Predicate<DiscoveryNode> matchesIds = n -> ids == null || ids.contains(n.id);
+            Predicate<DiscoveryNode> matchesId =
+                    n -> id == null || (n.id != null && id.equals(n.id.toString()));
+            Predicate<DiscoveryNode> matchesIds =
+                    n -> ids == null || (n.id != null && ids.contains(n.id.toString()));
             Predicate<DiscoveryNode> matchesJvmId =
                     n -> jvmId == null || (n.target != null && jvmId.equals(n.target.jvmId));
             Predicate<DiscoveryNode> matchesJvmIds =
                     n -> jvmIds == null || (n.target != null && jvmIds.contains(n.target.jvmId));
             Predicate<DiscoveryNode> matchesTargetId =
-                    n -> targetId == null || (n.target != null && targetId.equals(n.target.id));
+                    n ->
+                            targetId == null
+                                    || (n.target != null
+                                            && n.target.id != null
+                                            && targetId.equals(n.target.id.toString()));
             Predicate<DiscoveryNode> matchesTargetIds =
-                    n -> targetIds == null || (n.target != null && targetIds.contains(n.target.id));
+                    n ->
+                            targetIds == null
+                                    || (n.target != null
+                                            && n.target.id != null
+                                            && targetIds.contains(n.target.id.toString()));
             Predicate<DiscoveryNode> matchesName = n -> name == null || name.equals(n.name);
             Predicate<DiscoveryNode> matchesNames = n -> names == null || names.contains(n.name);
             Predicate<DiscoveryNode> matchesAlias =

@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import io.cryostat.recordings.ArchivedRecordings.ArchivedRecording;
 import io.cryostat.recordings.LongRunningRequestGenerator.SynthesisRequest;
+import io.cryostat.security.rbac.TargetScoped;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.util.ResponseDispatch;
@@ -53,7 +54,7 @@ import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
 
 @ApplicationScoped
-@Path("")
+@Path("/api/v5/targets/{jvmId}/recordings/synthesis")
 public class RecordingsSynthesis {
 
     @Inject RecordingHelper recordingHelper;
@@ -67,7 +68,7 @@ public class RecordingsSynthesis {
     @PermissionsAllowed(
             value = {"archivedrecordings:read", "archivedrecordings:write"},
             inclusive = true)
-    @Path("/api/beta/recording_synthesis/{jvmId}")
+    @TargetScoped
     @APIResponse(
             responseCode = "200",
             description = "OK",

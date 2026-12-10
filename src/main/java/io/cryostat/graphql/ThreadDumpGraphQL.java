@@ -33,6 +33,8 @@ import io.cryostat.graphql.matchers.LabelSelectorMatcher;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.LongRunningRequestGenerator;
 import io.cryostat.recordings.LongRunningRequestGenerator.ThreadDumpRequest;
+import io.cryostat.security.rbac.NamespaceAuthorizationHelper;
+import io.cryostat.security.rbac.graphql.NamespaceScoped;
 import io.cryostat.security.rbac.graphql.RequiresPermission;
 
 import io.smallrye.graphql.api.Nullable;
@@ -53,6 +55,7 @@ public class ThreadDumpGraphQL {
     @Inject DiagnosticsHelper diagnosticsHelper;
     @Inject EventBus bus;
     @Inject Logger log;
+    @Inject NamespaceAuthorizationHelper namespaceAuthorizationHelper;
 
     @Transactional
     @Mutation
@@ -69,6 +72,10 @@ public class ThreadDumpGraphQL {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "threaddumps", "write"))
                         .toList();
         var jobIds = new ArrayList<String>();
         for (var t : list) {
@@ -102,6 +109,10 @@ public class ThreadDumpGraphQL {
                                         RootNode.recurseChildren(node, n -> n.target != null)
                                                 .stream()
                                                 .map(n -> n.target))
+                        .filter(
+                                t ->
+                                        namespaceAuthorizationHelper.isAuthorizedForTarget(
+                                                t, "threaddumps", "delete"))
                         .flatMap(
                                 t ->
                                         diagnosticsHelper.getThreadDumps(t).stream()
@@ -123,6 +134,10 @@ public class ThreadDumpGraphQL {
                         .getThreadDumps(filter == null ? null : filter.sourceTarget)
                         .stream()
                         .filter(v -> filter == null ? true : filter.test(v))
+                        .filter(
+                                v ->
+                                        namespaceAuthorizationHelper.isAuthorizedForJvmId(
+                                                v.jvmId(), "threaddumps", "read"))
                         .toList();
         r.aggregate = ThreadDumpAggregateInfo.fromArchived(r.data);
         return r;
@@ -130,6 +145,7 @@ public class ThreadDumpGraphQL {
 
     @NonNull
     @RequiresPermission("threaddumps:delete")
+    @NamespaceScoped
     @Description("Delete a thread dump")
     public ThreadDump doDelete(@Source ThreadDump dump) throws IOException {
         diagnosticsHelper.deleteThreadDump(dump.jvmId(), dump.threadDumpId());
@@ -138,6 +154,7 @@ public class ThreadDumpGraphQL {
 
     @NonNull
     @RequiresPermission("threaddumps:write")
+    @NamespaceScoped
     @Description("Update the metadata for a thread dump")
     public ThreadDump doPutMetadata(@Source ThreadDump threadDump, MetadataLabels metadataInput)
             throws IOException {

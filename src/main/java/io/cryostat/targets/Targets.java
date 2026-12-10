@@ -16,8 +16,12 @@
 package io.cryostat.targets;
 
 import java.util.List;
+import java.util.UUID;
 
 import io.cryostat.expressions.MatchExpressionEvaluator;
+import io.cryostat.security.rbac.AccessorType;
+import io.cryostat.security.rbac.AuthorizationFiltered;
+import io.cryostat.security.rbac.TargetScoped;
 
 import io.quarkus.security.PermissionsAllowed;
 import jakarta.inject.Inject;
@@ -35,29 +39,34 @@ public class Targets {
     @Inject Logger logger;
 
     @GET
-    @Path("/api/v4/targets")
+    @Path("/api/v5/targets")
     @PermissionsAllowed(value = "targets:read", inclusive = true)
+    @AuthorizationFiltered(
+            permissions = {"targets:read", "discoverynodes:read"},
+            jvmIdAccessorName = "getJvmId",
+            jvmIdAccessorType = AccessorType.METHOD)
     @Operation(
             summary = "List currently discovered targets",
             description =
                     """
                     Get a list of the currently discovered targets. These are essentialy the same as the leaf nodes of
-                    the discovery tree. See 'GET /api/v4/discovery'.
+                    the discovery tree. See 'GET /api/v5/discovery'.
                     """)
     public List<Target> list() {
         return Target.listAll();
     }
 
     @GET
-    @Path("/api/v4/targets/{id}")
+    @Path("/api/v5/targets/{id}")
     @PermissionsAllowed(value = "targets:read", inclusive = true)
+    @TargetScoped(pathParam = "id", pathParamType = TargetScoped.PathParamType.TARGET_ID)
     @Operation(
             summary = "Get a target by ID",
             description =
                     """
                     Get details about a particular target given its ID.
                     """)
-    public Target getById(@RestPath Long id) {
+    public Target getById(@RestPath UUID id) {
         return Target.find("id", id).singleResult();
     }
 }
