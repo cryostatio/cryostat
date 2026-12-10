@@ -18,13 +18,17 @@ package io.cryostat.discovery;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 import io.cryostat.credentials.Credential;
 import io.cryostat.discovery.KubeEndpointSlicesDiscovery.KubeDiscoveryNodeType;
+import io.cryostat.recordings.RecordingHelper;
+import io.cryostat.targets.Target;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -161,6 +165,65 @@ public class DiscoveryPlugin extends PanacheEntityBase {
 
         @Inject EntityManager entityManager;
         @Inject Logger logger;
+        @Inject RecordingHelper recordingHelper;
+
+        /**
+         * Fire recording deletion events for every Target in the given subtree. Removing a
+         * DiscoveryNode cascades through its children to their Targets, and on to those Targets'
+         * ActiveRecordings. Call this from within the transaction, immediately before the subtree
+         * is removed, and never from an entity lifecycle callback.
+         */
+        void fireRecordingDeletedForSubtree(DiscoveryNode node) {
+            Map<Long, Target> targets = new LinkedHashMap<>();
+            collectTargets(node, targets);
+            targets.values().forEach(recordingHelper::fireDeletedForTarget);
+        }
+
+        /**
+         * Fire recording deletion events for every Target the given plugin owns, whether beneath
+         * the plugin's own Realm or, for Agents using a publication fill algorithm, elsewhere in
+         * the tree. Counterpart to {@link #cleanupPluginNodes(UUID)}; call it immediately before
+         * the plugin is removed, from within the transaction and never from an entity lifecycle
+         * callback.
+         */
+        void fireRecordingDeletedForPlugin(DiscoveryPlugin plugin) {
+            Map<Long, Target> targets = new LinkedHashMap<>();
+            collectTargets(plugin.realm, targets);
+            collectPluginNodeTargets(plugin.id, targets);
+            targets.values().forEach(recordingHelper::fireDeletedForTarget);
+        }
+
+        /**
+         * As {@link #fireRecordingDeletedForPlugin(DiscoveryPlugin)}, but covering only the nodes
+         * tagged with the plugin's ID. For use where the plugin record itself is already gone and
+         * only its stranded nodes remain to be cleaned up.
+         */
+        void fireRecordingDeletedForPluginNodes(UUID pluginId) {
+            Map<Long, Target> targets = new LinkedHashMap<>();
+            collectPluginNodeTargets(pluginId, targets);
+            targets.values().forEach(recordingHelper::fireDeletedForTarget);
+        }
+
+        private void collectPluginNodeTargets(UUID pluginId, Map<Long, Target> acc) {
+            List<DiscoveryNode> pluginNodes = DiscoveryNode.getByPluginId(pluginId);
+            if (pluginNodes != null) {
+                pluginNodes.forEach(n -> collectTargets(n, acc));
+            }
+        }
+
+        private void collectTargets(DiscoveryNode node, Map<Long, Target> acc) {
+            if (node == null) {
+                return;
+            }
+            if (node.target != null && node.target.id != null) {
+                acc.putIfAbsent(node.target.id, node.target);
+            }
+            if (node.children != null) {
+                for (DiscoveryNode child : List.copyOf(node.children)) {
+                    collectTargets(child, acc);
+                }
+            }
+        }
 
         void cleanupPluginNodes(DiscoveryPlugin plugin) {
             cleanupPluginNodes(plugin.id);

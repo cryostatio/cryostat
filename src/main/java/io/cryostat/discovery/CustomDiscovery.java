@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import io.cryostat.ConfigProperties;
 import io.cryostat.credentials.Credential;
 import io.cryostat.expressions.MatchExpression;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.Annotations;
@@ -88,6 +89,7 @@ public class CustomDiscovery {
     @Inject TargetConnectionManager connectionManager;
     @Inject URIUtil uriUtil;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject RecordingHelper recordingHelper;
 
     @ConfigProperty(name = ConfigProperties.CONNECTIONS_FAILED_TIMEOUT)
     Duration timeout;
@@ -272,6 +274,7 @@ public class CustomDiscovery {
         }
         target.discoveryNode.parent = null;
         realm.persist();
+        recordingHelper.fireDeletedForTarget(target);
         target.delete();
     }
 

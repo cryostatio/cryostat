@@ -44,6 +44,7 @@ import io.cryostat.discovery.DiscoveryPlugin.PluginCleanupHelper;
 import io.cryostat.discovery.KubeEndpointSlicesDiscovery.KubeDiscoveryNodeType;
 import io.cryostat.discovery.NodeType.BaseNodeType;
 import io.cryostat.expressions.MatchExpression;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.security.rbac.RbacHttpAuthenticationMechanism;
 import io.cryostat.targets.Target.Annotations;
 import io.cryostat.targets.TargetConnectionManager;
@@ -158,6 +159,7 @@ public class Discovery {
     @Inject PluginCleanupHelper cleanupHelper;
     @Inject EntityManager entityManager;
     @Inject SecurityIdentity securityIdentity;
+    @Inject RecordingHelper recordingHelper;
 
     void onStop(@Observes ShutdownEvent evt) throws SchedulerException {
         scheduler.shutdown();
@@ -680,6 +682,7 @@ public class Discovery {
                 parent.children.remove(gone);
             }
             gone.parent = null;
+            cleanupHelper.fireRecordingDeletedForSubtree(gone);
             gone.delete();
             cleanupHelper.pruneEmptyAncestors(parent);
         }
@@ -761,6 +764,7 @@ public class Discovery {
             scheduler.deleteJob(key);
         }
 
+        cleanupHelper.fireRecordingDeletedForPlugin(plugin);
         plugin.delete();
     }
 
@@ -839,6 +843,7 @@ public class Discovery {
         }
         node.children.clear();
         node.parent = null;
+        recordingHelper.fireDeletedForTarget(node.target);
         node.delete();
     }
 
@@ -1053,6 +1058,7 @@ public class Discovery {
                 try {
                     var toDelete = DiscoveryPlugin.<DiscoveryPlugin>findById(oldPluginId);
                     if (toDelete != null) {
+                        cleanupHelper.fireRecordingDeletedForPlugin(toDelete);
                         toDelete.delete();
                         logger.debugv("Deleted unreachable plugin: {0}", oldPluginId);
                     } else {
@@ -1472,7 +1478,12 @@ public class Discovery {
                             context.getMergedJobDataMap().get(PLUGIN_ID_MAP_KEY));
                     if (noSuchPlugin) {
                         QuarkusTransaction.joiningExisting()
-                                .run(() -> cleanupHelper.cleanupPluginNodes(pluginId));
+                                .run(
+                                        () -> {
+                                            cleanupHelper.fireRecordingDeletedForPluginNodes(
+                                                    pluginId);
+                                            cleanupHelper.cleanupPluginNodes(pluginId);
+                                        });
                     }
                     ex.setUnscheduleFiringTrigger(true);
                 }
@@ -1485,6 +1496,8 @@ public class Discovery {
                                                     DiscoveryPlugin.<DiscoveryPlugin>findById(
                                                             pluginId);
                                             if (p == null) {
+                                                cleanupHelper.fireRecordingDeletedForPluginNodes(
+                                                        pluginId);
                                                 cleanupHelper.cleanupPluginNodes(pluginId);
                                                 ex.setUnscheduleFiringTrigger(true);
                                                 return true;
@@ -1524,6 +1537,7 @@ public class Discovery {
                                                         p.consecutiveFailures,
                                                         p.realm.name,
                                                         p.callback);
+                                                cleanupHelper.fireRecordingDeletedForPlugin(p);
                                                 p.delete();
                                             } else {
                                                 logger.warnv(

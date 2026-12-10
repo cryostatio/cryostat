@@ -15,16 +15,21 @@
  */
 package io.cryostat.recordings;
 
+import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
+import java.net.URI;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import io.cryostat.AbstractTransactionalTestBase;
+import io.cryostat.discovery.DiscoveryNode;
+import io.cryostat.discovery.NodeType;
 import io.cryostat.recordings.ActiveRecordings.Metadata;
 import io.cryostat.recordings.events.ActiveRecordingEvents;
 import io.cryostat.recordings.events.ActiveRecordingEvents.ActiveRecordingSnapshot;
@@ -127,6 +132,34 @@ class ActiveRecordingNotificationIntegrationTest extends AbstractTransactionalTe
         assertThat(recording, nullValue());
     }
 
+    /**
+     * Removing a Target cascades the removal to its ActiveRecordings. ActiveRecording cannot emit
+     * its own deletion event from a lifecycle callback, so each Target removal path must emit them
+     * itself; this covers the Custom Targets path.
+     */
+    @Test
+    void testActiveRecordingDeletedNotificationOnTargetDelete() throws Exception {
+        Target target = recordingService.createCustomRealmTarget();
+        Long recordingId = recordingService.createRecording(target.id, "test-cascaded-recording");
+
+        eventCapture.reset();
+
+        given().when().delete("/api/v4/targets/{id}", target.id).then().statusCode(204);
+
+        ActiveRecordingEvents.ActiveRecordingDeleted event =
+                eventCapture.awaitDeletedEvent(recordingId, Duration.ofSeconds(5));
+
+        assertThat(event, notNullValue());
+        assertThat(event.getRecordingId(), equalTo(recordingId));
+        assertThat(event.getCategory(), equalTo("ActiveRecordingDeleted"));
+        assertThat(event.getPayload(), notNullValue());
+        assertThat(event.getPayload().recording().name(), equalTo("test-cascaded-recording"));
+
+        ActiveRecording recording =
+                QuarkusTransaction.requiringNew().call(() -> ActiveRecording.findById(recordingId));
+        assertThat(recording, nullValue());
+    }
+
     @Test
     void testActiveRecordingMetadataUpdatedNotificationAfterCommit() throws Exception {
         Target target = createTestTarget();
@@ -204,6 +237,29 @@ class ActiveRecordingNotificationIntegrationTest extends AbstractTransactionalTe
 
         @Inject Event<ActiveRecordingEvents.ActiveRecordingMetadataUpdated> metadataUpdatedEvent;
         @Inject RecordingHelper recordingHelper;
+
+        /** A Target whose node sits under the Custom Targets realm, so it can be deleted there. */
+        @Transactional
+        public Target createCustomRealmTarget() {
+            DiscoveryNode realm = DiscoveryNode.getRealm("Custom Targets").orElseThrow();
+
+            DiscoveryNode node = new DiscoveryNode();
+            node.name = "cascade-node-" + System.nanoTime();
+            node.nodeType = NodeType.BaseNodeType.JVM.getKind();
+            node.labels = new HashMap<>();
+            node.parent = realm;
+            node.persist();
+
+            Target target = new Target();
+            target.connectUrl = URI.create("service:jmx:rmi:///jndi/rmi://localhost:9099/jmxrmi");
+            target.alias = "cascade-target-" + System.nanoTime();
+            target.discoveryNode = node;
+            target.persist();
+
+            realm.children.add(node);
+            realm.persist();
+            return target;
+        }
 
         @Transactional
         public Long createRecording(Long targetId, String name) {

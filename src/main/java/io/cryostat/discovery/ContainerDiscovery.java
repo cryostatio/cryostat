@@ -39,6 +39,7 @@ import javax.management.remote.JMXServiceURL;
 import io.cryostat.ConfigProperties;
 import io.cryostat.core.net.JFRConnectionToolkit;
 import io.cryostat.libcryostat.sys.FileSystem;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.Annotations;
 import io.cryostat.targets.Target.EventKind;
@@ -182,6 +183,7 @@ public abstract class ContainerDiscovery {
     @Inject FileSystem fs;
     @Inject Scheduler scheduler;
     @Inject Logger logger;
+    @Inject RecordingHelper recordingHelper;
 
     @ConfigProperty(name = ConfigProperties.CONTAINERS_POLL_PERIOD)
     Duration pollPeriod;
@@ -320,6 +322,7 @@ public abstract class ContainerDiscovery {
             }
 
             realm.persist();
+            recordingHelper.fireDeletedForTarget(target);
             target.delete();
         }
     }

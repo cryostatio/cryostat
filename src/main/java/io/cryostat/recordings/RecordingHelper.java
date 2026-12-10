@@ -958,9 +958,36 @@ public class RecordingHelper {
      * lazily-loaded target.
      */
     public void fireDeleted(ActiveRecording recording) {
+        fireDeleted(recording.target, recording);
+    }
+
+    /**
+     * Fire an {@link ActiveRecordingEvents.ActiveRecordingDeleted} event for the given recording,
+     * taking the target from the caller rather than from the recording's lazily-loaded association.
+     * Use this where that association may not be safely readable, in particular while the {@link
+     * Target} itself is being removed and is cascading the removal to its recordings.
+     */
+    public void fireDeleted(Target target, ActiveRecording recording) {
         deletedEvent.fire(
                 new ActiveRecordingEvents.ActiveRecordingDeleted(
-                        recording.id.longValue(), snapshot(recording)));
+                        recording.id.longValue(), snapshot(target, recording)));
+    }
+
+    /**
+     * Fire an {@link ActiveRecordingEvents.ActiveRecordingDeleted} event for every recording
+     * belonging to the given {@link Target}, whose removal cascades to them. ActiveRecording cannot
+     * emit this from its own lifecycle callback: Hibernate rejects re-entering the session from
+     * one, so neither the Target's lazy recording collection nor a recording's lazy Target
+     * association can be read there. Call this from within the transaction, immediately before
+     * removing the Target, and never from an entity lifecycle callback.
+     */
+    public void fireDeletedForTarget(Target target) {
+        if (target == null || target.activeRecordings == null) {
+            return;
+        }
+        for (ActiveRecording recording : List.copyOf(target.activeRecordings)) {
+            fireDeleted(target, recording);
+        }
     }
 
     private void fireStoppedOnTransition(RecordingState previous, ActiveRecording recording) {
@@ -971,10 +998,13 @@ public class RecordingHelper {
     }
 
     private ActiveRecordingEvents.ActiveRecordingSnapshot snapshot(ActiveRecording recording) {
+        return snapshot(recording.target, recording);
+    }
+
+    private ActiveRecordingEvents.ActiveRecordingSnapshot snapshot(
+            Target target, ActiveRecording recording) {
         return new ActiveRecordingEvents.ActiveRecordingSnapshot(
-                recording.target.connectUrl.toString(),
-                toExternalForm(recording),
-                recording.target.jvmId);
+                target.connectUrl.toString(), toExternalForm(recording), target.jvmId);
     }
 
     public LinkedRecordingDescriptor toExternalForm(ActiveRecording recording) {
