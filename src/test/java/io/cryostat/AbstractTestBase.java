@@ -195,24 +195,28 @@ public abstract class AbstractTestBase {
                           }
                           %s
                         }
-                        threadDumps {
-                          data {
-                            doDelete {
-                              threadDumpId
-                            }
-                          }
-                        }
-                        heapDumps {
-                          data {
-                            doDelete {
-                              heapDumpId
-                            }
-                          }
-                        }
+                        %s
                       }
                     }
                   }
                 }
+                """;
+        String diagnosticsFragment =
+                """
+                    threadDumps {
+                      data {
+                        doDelete {
+                          threadDumpId
+                        }
+                      }
+                    }
+                    heapDumps {
+                      data {
+                        doDelete {
+                          heapDumpId
+                        }
+                      }
+                    }
                 """;
         String archivesFragment =
                 """
@@ -224,7 +228,10 @@ public abstract class AbstractTestBase {
                   }
                 }
                 """;
-        return String.format(query, storageEnabled ? archivesFragment : "");
+        return String.format(
+                query,
+                storageEnabled ? diagnosticsFragment : "",
+                storageEnabled ? archivesFragment : "");
     }
 
     private boolean bucketExists(String bucket) {
