@@ -1280,6 +1280,20 @@ public class RecordingHelper {
         return new String(base64Url.decode(encoded), StandardCharsets.UTF_8);
     }
 
+    /**
+     * Parse an {@code activeRecordingId} metadata label into a local active recording ID. Labels
+     * carried over from older Cryostat versions hold a numeric ID which no longer identifies any
+     * local recording, so such a label is treated as unlinked metadata rather than as a rejection
+     * of the upload.
+     */
+    private static Optional<UUID> parseRecordingId(String id) {
+        try {
+            return Optional.of(UUID.fromString(id));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
     public static String archivedRecordingKey(String jvmId, String filename) {
         return (jvmId + "/" + filename).strip();
     }
@@ -1545,7 +1559,7 @@ public class RecordingHelper {
             labels.put("jvmId", jvmId);
             UUID activeRecordingId =
                     Optional.ofNullable(labels.get(ACTIVE_RECORDING_ID_LABEL))
-                            .map(UUID::fromString)
+                            .flatMap(RecordingHelper::parseRecordingId)
                             .orElse(null);
             Metadata resolvedMetadata = new Metadata(labels);
             String key = archivedRecordingKey(jvmId, filename);
