@@ -44,6 +44,7 @@ import io.cryostat.discovery.DiscoveryPlugin.PluginCleanupHelper;
 import io.cryostat.discovery.KubeEndpointSlicesDiscovery.KubeDiscoveryNodeType;
 import io.cryostat.discovery.NodeType.BaseNodeType;
 import io.cryostat.expressions.MatchExpression;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.security.rbac.RbacHttpAuthenticationMechanism;
 import io.cryostat.targets.Target.Annotations;
 import io.cryostat.targets.TargetConnectionManager;
@@ -51,7 +52,6 @@ import io.cryostat.util.KeyValue;
 import io.cryostat.util.URIUtil;
 
 import com.fasterxml.jackson.annotation.JsonView;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jwt.proc.BadJWTException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -120,6 +120,7 @@ import org.quartz.SchedulerException;
 import org.quartz.SimpleScheduleBuilder;
 import org.quartz.TriggerBuilder;
 import org.quartz.impl.matchers.GroupMatcher;
+import tools.jackson.databind.ObjectMapper;
 
 @Path("")
 public class Discovery {
@@ -158,6 +159,7 @@ public class Discovery {
     @Inject PluginCleanupHelper cleanupHelper;
     @Inject EntityManager entityManager;
     @Inject SecurityIdentity securityIdentity;
+    @Inject RecordingHelper recordingHelper;
 
     void onStop(@Observes ShutdownEvent evt) throws SchedulerException {
         scheduler.shutdown();
@@ -297,6 +299,14 @@ public class Discovery {
             // does, ping it:
             // - if it's still there reject this request as a duplicate
             // - otherwise delete the previous record and accept this new one as a replacement
+            Credential pingCredential = storedCredentialFrom(callback.callbackUri());
+            // Ping the plugin before opening any transaction, so we do not hold one open across
+            // the network round-trip, and so that no I/O happens within entity lifecycle callbacks.
+            PrePingResult prePingResult =
+                    pingCredential != null
+                                    && pingAgentCallback(callback.unauthCallback(), pingCredential)
+                            ? PrePingResult.REACHABLE
+                            : PrePingResult.UNREACHABLE;
             plugin =
                     QuarkusTransaction.joiningExisting()
                             .call(
@@ -305,7 +315,8 @@ public class Discovery {
                                                     callback.callbackUri(),
                                                     callback.unauthCallback(),
                                                     realmName,
-                                                    null));
+                                                    storedCredentialFrom(callback.callbackUri()),
+                                                    prePingResult));
 
             try {
                 locations = jwtFactory.getPluginLocations(plugin);
@@ -671,6 +682,7 @@ public class Discovery {
                 parent.children.remove(gone);
             }
             gone.parent = null;
+            cleanupHelper.fireRecordingDeletedForSubtree(gone);
             gone.delete();
             cleanupHelper.pruneEmptyAncestors(parent);
         }
@@ -752,6 +764,7 @@ public class Discovery {
             scheduler.deleteJob(key);
         }
 
+        cleanupHelper.fireRecordingDeletedForPlugin(plugin);
         plugin.delete();
     }
 
@@ -830,6 +843,7 @@ public class Discovery {
         }
         node.children.clear();
         node.parent = null;
+        recordingHelper.fireDeletedForTarget(node.target);
         node.delete();
     }
 
@@ -970,10 +984,33 @@ public class Discovery {
                         parameterName, remoteAddress.getHostAddress(), callbackUri));
     }
 
-    private DiscoveryPlugin findOrCreatePlugin(
-            URI callbackUri, URI unauthCallback, String realmName, Credential credential) {
-        return findOrCreatePlugin(
-                callbackUri, unauthCallback, realmName, credential, PrePingResult.NOT_ATTEMPTED);
+    /**
+     * Resolve the stored credential referenced by the callback's user-info, or {@code null} if the
+     * callback has none. Callers that must create a new plugin require a credential, but a request
+     * that reuses an existing plugin, such as an agent activating registration refresh, does not.
+     */
+    private Credential storedCredentialFrom(URI callbackUri) {
+        String userInfo = callbackUri.getUserInfo();
+        if (StringUtils.isBlank(userInfo)) {
+            return null;
+        }
+        if (!userInfo.contains(":")) {
+            throw new IllegalArgumentException(
+                    String.format("Unexpected non-basic credential format, found: %s", userInfo));
+        }
+        String[] parts = userInfo.split(":");
+        if (parts.length != 2) {
+            throw new IllegalArgumentException(
+                    String.format("Unexpected basic credential format, found: %s", userInfo));
+        }
+        if (!"storedcredentials".equals(parts[0])) {
+            throw new IllegalArgumentException(
+                    String.format(
+                            "Unexpected credential format, expected \"storedcredentials\" but"
+                                    + " found: %s",
+                            parts[0]));
+        }
+        return Credential.find("id", Long.parseLong(parts[1])).singleResult();
     }
 
     private DiscoveryPlugin findOrCreatePlugin(
@@ -988,7 +1025,10 @@ public class Discovery {
         if (existing.isPresent()) {
             DiscoveryPlugin plugin = existing.get();
             logger.debugv("Reusing existing plugin: {0}", plugin.id);
-            if (credential != null) {
+            // Only adopt the incoming credential if it was proven to work against the callback.
+            // Replacing it orphan-removes the plugin's current Credential, so a registration whose
+            // ping failed must not destroy a credential that may still be the working one.
+            if (credential != null && prePingResult == PrePingResult.REACHABLE) {
                 replaceCredential(plugin, credential);
             }
             return plugin;
@@ -1018,6 +1058,7 @@ public class Discovery {
                 try {
                     var toDelete = DiscoveryPlugin.<DiscoveryPlugin>findById(oldPluginId);
                     if (toDelete != null) {
+                        cleanupHelper.fireRecordingDeletedForPlugin(toDelete);
                         toDelete.delete();
                         logger.debugv("Deleted unreachable plugin: {0}", oldPluginId);
                     } else {
@@ -1033,6 +1074,10 @@ public class Discovery {
             }
         }
 
+        if (credential == null) {
+            throw new IllegalArgumentException("No stored credentials specified");
+        }
+
         if (prePingResult == PrePingResult.UNREACHABLE) {
             throw new BadRequestException(
                     String.format("Agent callback is not reachable: %s", unauthCallback));
@@ -1046,7 +1091,6 @@ public class Discovery {
         plugin.builtin = false;
         if (credential != null) {
             plugin.credential = credential;
-            credential.discoveryPlugin = plugin;
         }
         if (prePingResult == PrePingResult.REACHABLE) {
             // Record the ping we already did so prePersist skips its own (in-transaction) ping.
@@ -1330,7 +1374,6 @@ public class Discovery {
             DiscoveryNode node, DiscoveryNode parent, boolean fromBuiltin) {}
 
     private enum PrePingResult {
-        NOT_ATTEMPTED,
         REACHABLE,
         UNREACHABLE
     }
@@ -1435,7 +1478,12 @@ public class Discovery {
                             context.getMergedJobDataMap().get(PLUGIN_ID_MAP_KEY));
                     if (noSuchPlugin) {
                         QuarkusTransaction.joiningExisting()
-                                .run(() -> cleanupHelper.cleanupPluginNodes(pluginId));
+                                .run(
+                                        () -> {
+                                            cleanupHelper.fireRecordingDeletedForPluginNodes(
+                                                    pluginId);
+                                            cleanupHelper.cleanupPluginNodes(pluginId);
+                                        });
                     }
                     ex.setUnscheduleFiringTrigger(true);
                 }
@@ -1448,6 +1496,8 @@ public class Discovery {
                                                     DiscoveryPlugin.<DiscoveryPlugin>findById(
                                                             pluginId);
                                             if (p == null) {
+                                                cleanupHelper.fireRecordingDeletedForPluginNodes(
+                                                        pluginId);
                                                 cleanupHelper.cleanupPluginNodes(pluginId);
                                                 ex.setUnscheduleFiringTrigger(true);
                                                 return true;
@@ -1487,6 +1537,7 @@ public class Discovery {
                                                         p.consecutiveFailures,
                                                         p.realm.name,
                                                         p.callback);
+                                                cleanupHelper.fireRecordingDeletedForPlugin(p);
                                                 p.delete();
                                             } else {
                                                 logger.warnv(

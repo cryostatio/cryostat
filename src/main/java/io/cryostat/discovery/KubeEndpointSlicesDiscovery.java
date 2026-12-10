@@ -38,6 +38,7 @@ import javax.management.remote.JMXServiceURL;
 
 import io.cryostat.ConfigProperties;
 import io.cryostat.libcryostat.sys.FileSystem;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.Annotations;
 import io.cryostat.targets.Target.EventKind;
@@ -144,6 +145,10 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
     @Inject EventBus bus;
 
     @Inject EntityManager entityManager;
+
+    @Inject RecordingHelper recordingHelper;
+
+    @Inject DiscoveryPlugin.PluginCleanupHelper cleanupHelper;
 
     @ConfigProperty(name = "cryostat.discovery.kubernetes.enabled")
     boolean enabled;
@@ -509,7 +514,10 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
     private void applyEndpointDiscoveryEvent(EndpointDiscoveryEvent evt) {
         String namespace = evt.namespace;
         DiscoveryNode realm = DiscoveryNode.getRealm(REALM).orElseThrow();
-        realm = entityManager.find(DiscoveryNode.class, realm.id, LockModeType.PESSIMISTIC_WRITE);
+        realm =
+                Objects.requireNonNull(
+                        entityManager.find(
+                                DiscoveryNode.class, realm.id, LockModeType.PESSIMISTIC_WRITE));
         DiscoveryNode lockedRealm = realm;
         DiscoveryNode nsNode =
                 DiscoveryNode.getChild(lockedRealm, n -> n.name.equals(namespace))
@@ -1019,6 +1027,7 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
             DiscoveryNode endpointNode = managedTarget.discoveryNode;
             if (endpointNode == null || endpointNode.id == null) {
                 logger.debugv("No discoveryNode for target: {0}", target.connectUrl);
+                recordingHelper.fireDeletedForTarget(managedTarget);
                 managedTarget.delete();
                 return;
             }
@@ -1033,6 +1042,7 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
 
             // Delete the target first - this will cascade delete its discoveryNode (the
             // Endpoint/EndpointSlice)
+            recordingHelper.fireDeletedForTarget(managedTarget);
             managedTarget.delete();
 
             // If there's no parent, we're done
@@ -1097,6 +1107,7 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
                         orphan.parent = null;
                     }
 
+                    cleanupHelper.fireRecordingDeletedForSubtree(orphan);
                     orphan.delete();
                 }
 

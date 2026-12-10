@@ -27,6 +27,7 @@ import javax.management.remote.JMXServiceURL;
 
 import io.cryostat.core.net.discovery.JvmDiscoveryClient;
 import io.cryostat.core.net.discovery.JvmDiscoveryClient.JvmDiscoveryEvent;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.Annotations;
 import io.cryostat.util.URIUtil;
@@ -62,6 +63,7 @@ public class JDPDiscovery implements Consumer<JvmDiscoveryEvent> {
     @Inject Vertx vertx;
     @Inject EventBus eventBus;
     @Inject URIUtil uriUtil;
+    @Inject RecordingHelper recordingHelper;
 
     @ConfigProperty(name = "cryostat.discovery.jdp.enabled")
     boolean enabled;
@@ -145,6 +147,7 @@ public class JDPDiscovery implements Consumer<JvmDiscoveryEvent> {
                 realm.children.remove(t.discoveryNode);
                 t.discoveryNode.parent = null;
                 realm.persist();
+                recordingHelper.fireDeletedForTarget(t);
                 t.delete();
                 break;
             default:

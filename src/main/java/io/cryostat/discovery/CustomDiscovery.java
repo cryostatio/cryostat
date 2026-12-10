@@ -21,6 +21,7 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,6 +29,7 @@ import java.util.regex.Pattern;
 import io.cryostat.ConfigProperties;
 import io.cryostat.credentials.Credential;
 import io.cryostat.expressions.MatchExpression;
+import io.cryostat.recordings.RecordingHelper;
 import io.cryostat.security.rbac.UserAuthorizer;
 import io.cryostat.targets.Target;
 import io.cryostat.targets.Target.Annotations;
@@ -87,6 +89,7 @@ public class CustomDiscovery {
     @Inject TargetConnectionManager connectionManager;
     @Inject URIUtil uriUtil;
     @Inject UserAuthorizer userAuthorizer;
+    @Inject RecordingHelper recordingHelper;
 
     @ConfigProperty(name = ConfigProperties.CONNECTIONS_FAILED_TIMEOUT)
     Duration timeout;
@@ -218,10 +221,11 @@ public class CustomDiscovery {
                                 target.discoveryNode = node;
                                 DiscoveryNode realm = DiscoveryNode.getRealm(REALM).orElseThrow();
                                 realm =
-                                        entityManager.find(
-                                                DiscoveryNode.class,
-                                                realm.id,
-                                                LockModeType.PESSIMISTIC_WRITE);
+                                        Objects.requireNonNull(
+                                                entityManager.find(
+                                                        DiscoveryNode.class,
+                                                        realm.id,
+                                                        LockModeType.PESSIMISTIC_WRITE));
 
                                 node.parent = realm;
                                 target.persist();
@@ -270,6 +274,7 @@ public class CustomDiscovery {
         }
         target.discoveryNode.parent = null;
         realm.persist();
+        recordingHelper.fireDeletedForTarget(target);
         target.delete();
     }
 
