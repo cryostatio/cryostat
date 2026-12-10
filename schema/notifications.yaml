@@ -91,13 +91,18 @@ components:
                 type: object
                 properties:
                   id:
-                    type: object
-                    description: Payload of type UUID
+                    format: uuid
+                    type: string
                   remoteId:
                     type: integer
                   state:
-                    type: object
-                    description: Payload of type RecordingState
+                    type: string
+                    enum:
+                    - NEW
+                    - DELAYED
+                    - RUNNING
+                    - STOPPED
+                    - CLOSED
                   duration:
                     type: integer
                   startTime:
@@ -157,13 +162,18 @@ components:
                 type: object
                 properties:
                   id:
-                    type: object
-                    description: Payload of type UUID
+                    format: uuid
+                    type: string
                   remoteId:
                     type: integer
                   state:
-                    type: object
-                    description: Payload of type RecordingState
+                    type: string
+                    enum:
+                    - NEW
+                    - DELAYED
+                    - RUNNING
+                    - STOPPED
+                    - CLOSED
                   duration:
                     type: integer
                   startTime:
@@ -223,13 +233,18 @@ components:
                 type: object
                 properties:
                   id:
-                    type: object
-                    description: Payload of type UUID
+                    format: uuid
+                    type: string
                   remoteId:
                     type: integer
                   state:
-                    type: object
-                    description: Payload of type RecordingState
+                    type: string
+                    enum:
+                    - NEW
+                    - DELAYED
+                    - RUNNING
+                    - STOPPED
+                    - CLOSED
                   duration:
                     type: integer
                   startTime:
@@ -434,8 +449,8 @@ components:
             type: object
             properties:
               id:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               script:
                 type: string
         required:
@@ -464,8 +479,8 @@ components:
             type: object
             properties:
               id:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               script:
                 type: string
         required:
@@ -494,8 +509,8 @@ components:
             type: object
             properties:
               id:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               script:
                 type: string
         required:
@@ -813,13 +828,18 @@ components:
                 type: object
                 properties:
                   id:
-                    type: object
-                    description: Payload of type UUID
+                    format: uuid
+                    type: string
                   remoteId:
                     type: integer
                   state:
-                    type: object
-                    description: Payload of type RecordingState
+                    type: string
+                    enum:
+                    - NEW
+                    - DELAYED
+                    - RUNNING
+                    - STOPPED
+                    - CLOSED
                   duration:
                     type: integer
                   startTime:
@@ -1005,15 +1025,15 @@ components:
             type: object
             properties:
               id:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               name:
                 type: string
               description:
                 type: string
               matchExpressionId:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               eventSpecifier:
                 type: string
               archivalPeriodSeconds:
@@ -1060,15 +1080,15 @@ components:
             type: object
             properties:
               id:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               name:
                 type: string
               description:
                 type: string
               matchExpressionId:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               eventSpecifier:
                 type: string
               archivalPeriodSeconds:
@@ -1115,15 +1135,15 @@ components:
             type: object
             properties:
               id:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               name:
                 type: string
               description:
                 type: string
               matchExpressionId:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
               eventSpecifier:
                 type: string
               archivalPeriodSeconds:
@@ -1173,17 +1193,20 @@ components:
                 type: object
                 properties:
                   kind:
-                    type: object
-                    description: Payload of type EventKind
+                    type: string
+                    enum:
+                    - FOUND
+                    - MODIFIED
+                    - LOST
                   serviceRef:
                     type: object
                     properties:
                       id:
-                        type: object
-                        description: Payload of type UUID
+                        format: uuid
+                        type: string
                       connectUrl:
-                        type: object
-                        description: Payload of type URI
+                        format: uri
+                        type: string
                       alias:
                         type: string
                       jvmId:
@@ -1286,8 +1309,8 @@ components:
               jobId:
                 type: string
               targetId:
-                type: object
-                description: Payload of type UUID
+                format: uuid
+                type: string
         required:
         - meta
         - message

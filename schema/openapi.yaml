@@ -559,7 +559,7 @@ components:
         configured:
           type: boolean
         url:
-          format: uri
+          format: uri-reference
           type: string
       required:
         - configured
@@ -610,16 +610,6 @@ components:
         - lastModified
         - size
         - metadata
-      type: object
-    HttpServerResponse:
-      properties:
-        chunked:
-          type: boolean
-        statusCode:
-          format: int32
-          type: integer
-        statusMessage:
-          type: string
       type: object
     InternalService:
       properties:
@@ -1640,141 +1630,6 @@ info:
   version: 5.0.0-snapshot
 openapi: 3.1.0
 paths:
-  /api/beta/auth/check:
-    post:
-      requestBody:
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              properties:
-                permission:
-                  type: string
-              type: object
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PermissionResponse'
-          description: OK
-        "400":
-          description: Bad Request
-      summary: Check if the caller is authorized for the given permission.
-      tags:
-        - Permission Check
-  /api/beta/auth/mapping:
-    post:
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/MappingResponse'
-                type: array
-          description: OK
-      summary: Return the permission mappings for the current user
-      tags:
-        - Permission Check
-  /api/beta/auth/permissions:
-    get:
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/Permission'
-                type: array
-          description: OK
-      summary: Return an exhaustive list of permissions known to Cryostat
-      tags:
-        - Permission Check
-  /api/beta/targets/{jvmId}/recordings/{filename}/view:
-    get:
-      parameters:
-        - in: path
-          name: filename
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: jvmId
-          required: true
-          schema:
-            type: string
-        - in: query
-          name: cellHeight
-          required: false
-          schema:
-            format: int32
-            type: integer
-        - in: query
-          name: truncate
-          schema:
-            type: string
-        - in: query
-          name: verbose
-          schema:
-            default: false
-            type: boolean
-        - in: query
-          name: view
-          schema:
-            default: recording
-            type: string
-        - in: query
-          name: width
-          schema:
-            default: 120
-            format: int32
-            type: integer
-      responses:
-        "200":
-          content:
-            text/plain:
-              schema:
-                type: string
-          description: OK
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      security:
-        - SecurityScheme: []
-      summary: View
-      tags:
-        - Jfr View
-  /api/beta/targets/{jvmId}/recordings/{filename}/views:
-    get:
-      parameters:
-        - in: path
-          name: filename
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: jvmId
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ViewList'
-          description: OK
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      security:
-        - SecurityScheme: []
-      summary: Views
-      tags:
-        - Jfr View
   /api/v5/active-download/{id}:
     get:
       description: |
@@ -1966,6 +1821,57 @@ paths:
       summary: Authenticate to the Cryostat server
       tags:
         - Auth
+  /api/v5/auth/check:
+    post:
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              properties:
+                permission:
+                  type: string
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionResponse'
+          description: OK
+        "400":
+          description: Bad Request
+      summary: Check if the caller is authorized for the given permission.
+      tags:
+        - Permission Check
+  /api/v5/auth/mapping:
+    post:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/MappingResponse'
+                type: array
+          description: OK
+      summary: Return the permission mappings for the current user
+      tags:
+        - Permission Check
+  /api/v5/auth/permissions:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Permission'
+                type: array
+          description: OK
+      summary: Return an exhaustive list of permissions known to Cryostat
+      tags:
+        - Permission Check
   /api/v5/credentials:
     get:
       description: |
@@ -2010,12 +1916,18 @@ paths:
               type: object
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Credential'
-          description: OK
+          description: The Stored Credential was created
+          headers:
+            Location:
+              description: URI of the newly created Stored Credential
+              schema:
+                format: uri
+                type: string
         "400":
           description: Bad Request
         "401":
@@ -2183,9 +2095,16 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema: {}
-          description: OK
+            application/octet-stream: {}
+          description: The object is streamed directly in the response body (presigned downloads disabled)
+        "308":
+          description: The object exists and presigned downloads are enabled; follow the Location header to download it
+          headers:
+            Location:
+              description: URL from which the object can be downloaded
+              schema:
+                format: uri
+                type: string
         "401":
           description: Not Authorized
         "403":
@@ -2230,9 +2149,16 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema: {}
-          description: OK
+            application/octet-stream: {}
+          description: The object is streamed directly in the response body (presigned downloads disabled)
+        "308":
+          description: The object exists and presigned downloads are enabled; follow the Location header to download it
+          headers:
+            Location:
+              description: URL from which the object can be downloaded
+              schema:
+                format: uri
+                type: string
         "401":
           description: Not Authorized
         "403":
@@ -2277,9 +2203,16 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema: {}
-          description: OK
+            application/octet-stream: {}
+          description: The object is streamed directly in the response body (presigned downloads disabled)
+        "308":
+          description: The object exists and presigned downloads are enabled; follow the Location header to download it
+          headers:
+            Location:
+              description: URL from which the object can be downloaded
+              schema:
+                format: uri
+                type: string
         "401":
           description: Not Authorized
         "403":
@@ -2536,9 +2469,16 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema: {}
-          description: OK
+            application/octet-stream: {}
+          description: The object is streamed directly in the response body (presigned downloads disabled)
+        "308":
+          description: The object exists and presigned downloads are enabled; follow the Location header to download it
+          headers:
+            Location:
+              description: URL from which the object can be downloaded
+              schema:
+                format: uri
+                type: string
         "401":
           description: Not Authorized
         "403":
@@ -2577,7 +2517,7 @@ paths:
         Upload a new custom event template to the server. This must be in OpenJDK .jfc (XML) format.
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          multipart/form-data:
             schema:
               properties:
                 template:
@@ -2586,12 +2526,18 @@ paths:
               type: object
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TemplateDTO'
-          description: OK
+          description: The event template was created
+          headers:
+            Location:
+              description: URI of the newly created event template
+              schema:
+                format: uri
+                type: string
         "400":
           description: Bad Request
         "401":
@@ -2740,7 +2686,7 @@ paths:
             for more information about this file format.
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          multipart/form-data:
             schema:
               properties:
                 name:
@@ -2751,12 +2697,18 @@ paths:
               type: object
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProbeTemplate'
-          description: OK
+          description: The probe template was created
+          headers:
+            Location:
+              description: URI of the newly created probe template
+              schema:
+                format: uri
+                type: string
         "400":
           description: Bad Request
         "401":
@@ -2991,7 +2943,7 @@ paths:
         Cryostat, so that Cryostat can be used to perform online analysis of the file.
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          multipart/form-data:
             schema:
               properties:
                 labels:
@@ -3014,8 +2966,6 @@ paths:
                 additionalProperties: {}
                 type: object
           description: OK
-        "400":
-          description: Bad Request
         "401":
           description: Not Authorized
         "403":
@@ -3063,7 +3013,7 @@ paths:
             type: string
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          multipart/form-data:
             schema:
               properties:
                 labels:
@@ -3084,8 +3034,6 @@ paths:
       responses:
         "201":
           description: Created
-        "400":
-          description: Bad Request
         "401":
           description: Not Authorized
         "403":
@@ -3322,12 +3270,18 @@ paths:
               type: object
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rule'
-          description: OK
+          description: The Automated Rule was created
+          headers:
+            Location:
+              description: URI of the newly created Automated Rule
+              schema:
+                format: uri
+                type: string
         "400":
           description: Bad Request
         "401":
@@ -3494,12 +3448,22 @@ paths:
               type: object
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Target'
-          description: OK
+          description: The target definition was created
+          headers:
+            Location:
+              description: URI of the newly created target
+              schema:
+                format: uri
+                type: string
+        "202":
+          content:
+            application/json: {}
+          description: 'Dry run only: the target definition is acceptable. The body is the candidate target, which was not persisted and so has no ID assigned.'
         "400":
           description: Bad Request
         "401":
@@ -3753,12 +3717,6 @@ paths:
           required: true
           schema:
             type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HttpServerResponse'
-        required: true
       responses:
         "200":
           content:
@@ -3788,7 +3746,7 @@ paths:
             type: string
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          multipart/form-data:
             schema:
               properties:
                 heapDump:
@@ -3808,8 +3766,6 @@ paths:
       responses:
         "201":
           description: Created
-        "400":
-          description: Bad Request
         "401":
           description: Not Authorized
         "403":
@@ -3857,12 +3813,6 @@ paths:
           required: true
           schema:
             type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HttpServerResponse'
-        required: true
       responses:
         "200":
           content:
@@ -3876,8 +3826,6 @@ paths:
                 format: uuid
                 type: string
           description: Heap dump analysis accepted; the body is the job ID
-        "400":
-          description: Bad Request
         "401":
           description: Not Authorized
         "403":
@@ -3925,12 +3873,6 @@ paths:
           schema:
             default: threadPrint
             type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HttpServerResponse'
-        required: true
       responses:
         "200":
           content:
@@ -3939,8 +3881,6 @@ paths:
                 format: uuid
                 type: string
           description: Thread dump requested; the body is the job ID
-        "400":
-          description: Bad Request
         "401":
           description: Not Authorized
         "403":
@@ -4708,6 +4648,90 @@ paths:
       summary: Synthesize
       tags:
         - Recordings Synthesis
+  /api/v5/targets/{jvmId}/recordings/{filename}/view:
+    get:
+      parameters:
+        - in: path
+          name: filename
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: jvmId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: cellHeight
+          required: false
+          schema:
+            format: int32
+            type: integer
+        - in: query
+          name: truncate
+          schema:
+            type: string
+        - in: query
+          name: verbose
+          schema:
+            default: false
+            type: boolean
+        - in: query
+          name: view
+          schema:
+            default: recording
+            type: string
+        - in: query
+          name: width
+          schema:
+            default: 120
+            format: int32
+            type: integer
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: OK
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      security:
+        - SecurityScheme: []
+      summary: View
+      tags:
+        - Jfr View
+  /api/v5/targets/{jvmId}/recordings/{filename}/views:
+    get:
+      parameters:
+        - in: path
+          name: filename
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: jvmId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewList'
+          description: OK
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      security:
+        - SecurityScheme: []
+      summary: Views
+      tags:
+        - Jfr View
   /api/v5/targets/{jvmId}/recordings/{remoteId}:
     delete:
       description: |
@@ -4758,11 +4782,16 @@ paths:
       responses:
         "200":
           content:
-            application/octet-stream:
+            application/octet-stream: {}
+          description: The object is streamed directly in the response body (presigned downloads disabled)
+        "308":
+          description: The object exists and presigned downloads are enabled; follow the Location header to download it
+          headers:
+            Location:
+              description: URL from which the object can be downloaded
               schema:
-                format: binary
+                format: uri
                 type: string
-          description: OK
         "401":
           description: Not Authorized
         "403":
