@@ -413,6 +413,8 @@ public class PayloadTypeAnalyzer {
             case "boolean":
             case "Boolean":
                 return Map.of("type", "boolean");
+            case "UUID":
+                return Map.of("type", "string", "format", "uuid");
             case "Map":
                 return createMapSchema();
             case "List":
@@ -455,6 +457,8 @@ public class PayloadTypeAnalyzer {
                 return Map.of("type", "number");
             case "Boolean":
                 return Map.of("type", "boolean");
+            case "UUID":
+                return Map.of("type", "string", "format", "uuid");
             default:
                 return Map.of("type", "object");
         }
@@ -467,6 +471,7 @@ public class PayloadTypeAnalyzer {
                 || typeName.equals("Double")
                 || typeName.equals("Float")
                 || typeName.equals("Boolean")
+                || typeName.equals("UUID")
                 || typeName.equals("Map")
                 || typeName.equals("List");
     }
