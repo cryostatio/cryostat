@@ -24,11 +24,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.MethodCallExpr;
@@ -301,6 +303,11 @@ public class PayloadTypeAnalyzer {
             return analyzeRecord(recordDecl.get());
         }
 
+        Optional<EnumDeclaration> enumDecl = findEnumDeclaration(typeName);
+        if (enumDecl.isPresent()) {
+            return analyzeEnum(enumDecl.get());
+        }
+
         Optional<ClassOrInterfaceDeclaration> classDecl = findClassDeclaration(typeName);
         if (classDecl.isPresent()) {
             return analyzeClass(classDecl.get());
@@ -329,6 +336,21 @@ public class PayloadTypeAnalyzer {
             schema.put("properties", properties);
         }
 
+        return schema;
+    }
+
+    /**
+     * Describe an enum as the string form Jackson serializes it to, enumerating its constants so
+     * that clients can validate against the permitted values.
+     */
+    private Map<String, Object> analyzeEnum(EnumDeclaration enumDecl) {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "string");
+        schema.put(
+                "enum",
+                enumDecl.getEntries().stream()
+                        .map(e -> e.getNameAsString())
+                        .collect(Collectors.toList()));
         return schema;
     }
 
@@ -492,6 +514,24 @@ public class PayloadTypeAnalyzer {
                                     matchesTypeName(
                                             record.getNameAsString(),
                                             record.getFullyQualifiedName().orElse(""),
+                                            typeName))
+                    .findFirst();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<EnumDeclaration> findEnumDeclaration(String typeName) {
+        try (Stream<Path> paths = Files.walk(sourceDir)) {
+            return paths.filter(Files::isRegularFile)
+                    .filter(p -> p.toString().endsWith(".java"))
+                    .flatMap(p -> parseFile(p).stream())
+                    .flatMap(cu -> cu.findAll(EnumDeclaration.class).stream())
+                    .filter(
+                            e ->
+                                    matchesTypeName(
+                                            e.getNameAsString(),
+                                            e.getFullyQualifiedName().orElse(""),
                                             typeName))
                     .findFirst();
         } catch (IOException e) {
