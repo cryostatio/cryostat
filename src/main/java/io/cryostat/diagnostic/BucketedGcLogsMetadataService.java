@@ -39,6 +39,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.UploadRequest;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -108,6 +109,8 @@ class BucketedUnifiedLogsMetadataService implements UnifiedLogsMetadataService {
             return Optional.empty();
         } catch (NoSuchKeyException e) {
             return Optional.empty();
+        } catch (JacksonException je) {
+            throw new IOException(je);
         }
     }
 

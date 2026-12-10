@@ -38,6 +38,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.UploadRequest;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -103,7 +104,11 @@ class BucketedHeapDumpsMetadataService implements HeapDumpsMetadataService {
                 GetObjectRequest.builder().bucket(bucket).key(prefix(storageKey));
         var resp = storage.getObject(builder.build());
         if (resp.response().sdkHttpResponse().isSuccessful()) {
-            return Optional.of(mapper.readValue(new BufferedInputStream(resp), Metadata.class));
+            try {
+                return Optional.of(mapper.readValue(new BufferedInputStream(resp), Metadata.class));
+            } catch (JacksonException je) {
+                throw new IOException(je);
+            }
         }
         return Optional.empty();
     }

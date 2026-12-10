@@ -47,6 +47,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.UploadRequest;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @ApplicationScoped
@@ -136,6 +137,8 @@ class BucketedEventTemplateMetadataService implements CRUDService<String, Templa
                                         .build()))) {
             return Optional.of(mapper.readValue(stream, TemplateMeta.class))
                     .map(TemplateMeta::asTemplate);
+        } catch (JacksonException je) {
+            throw new IOException(je);
         }
     }
 
