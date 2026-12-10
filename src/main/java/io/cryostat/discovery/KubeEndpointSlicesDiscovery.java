@@ -821,7 +821,7 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
         }
         labels.put(DISCOVERY_NAMESPACE_LABEL_KEY, namespace);
 
-        Long existingId = findExistingNodeId(namespace, name, nodeType.getKind());
+        UUID existingId = findExistingNodeId(namespace, name, nodeType.getKind());
 
         DiscoveryNodeDTO nodeDTO =
                 new DiscoveryNodeDTO(
@@ -1393,18 +1393,18 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
      * @param nodeType The node type (e.g., "Pod", "Deployment")
      * @return The node ID if found, null otherwise
      */
-    private Long findExistingNodeId(String namespace, String name, String nodeType) {
+    private UUID findExistingNodeId(String namespace, String name, String nodeType) {
         try {
             Object result =
                     entityManager
-                            .createNativeQuery(FIND_NAMESPACED_NODE_SQL)
+                            .createNativeQuery(FIND_NAMESPACED_NODE_SQL, UUID.class)
                             .setParameter("name", name)
                             .setParameter("nodeType", nodeType)
                             .setParameter("namespace", namespace)
                             .getResultStream()
                             .findFirst()
                             .orElse(null);
-            return result != null ? ((Number) result).longValue() : null;
+            return (UUID) result;
         } catch (Exception e) {
             logger.errorv(
                     e,
@@ -1779,7 +1779,7 @@ public class KubeEndpointSlicesDiscovery implements ResourceEventHandler<Endpoin
             Map<String, String> labels,
             List<DiscoveryNodeDTO> children,
             DiscoveryNodeDTO parent,
-            Long existingId) {
+            UUID existingId) {
         /**
          * Returns true if this node already exists in the database.
          *
