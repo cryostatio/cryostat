@@ -1020,7 +1020,10 @@ public class Discovery {
         if (existing.isPresent()) {
             DiscoveryPlugin plugin = existing.get();
             logger.debugv("Reusing existing plugin: {0}", plugin.id);
-            if (credential != null) {
+            // Only adopt the incoming credential if it was proven to work against the callback.
+            // Replacing it orphan-removes the plugin's current Credential, so a registration whose
+            // ping failed must not destroy a credential that may still be the working one.
+            if (credential != null && prePingResult == PrePingResult.REACHABLE) {
                 replaceCredential(plugin, credential);
             }
             return plugin;
