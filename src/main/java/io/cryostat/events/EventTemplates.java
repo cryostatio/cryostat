@@ -32,6 +32,7 @@ import io.quarkus.security.PermissionsAllowed;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -43,6 +44,11 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestPath;
@@ -135,6 +141,7 @@ public class EventTemplates {
     }
 
     @POST
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @PermissionsAllowed(value = "eventtemplates:write", inclusive = true)
     @Operation(
             summary = "Upload a custom event template",
@@ -142,6 +149,19 @@ public class EventTemplates {
                     """
                     Upload a new custom event template to the server. This must be in OpenJDK .jfc (XML) format.
                     """)
+    @APIResponse(
+            responseCode = "201",
+            description = "The event template was created",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URI of the newly created event template",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")),
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(implementation = TemplateDTO.class)))
+    @APIResponse(responseCode = "400", description = "Bad Request")
     public RestResponse<TemplateDTO> postTemplates(
             @Context UriInfo uriInfo, @RestForm("template") FileUpload body) throws IOException {
         if (body == null || body.filePath() == null) {

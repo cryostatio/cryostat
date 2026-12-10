@@ -30,9 +30,15 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
@@ -66,6 +72,22 @@ public class UnifiedLogDownload {
     @PermissionsAllowed(value = "unifiedlogs:read", inclusive = true)
     @Blocking
     @GET
+    @APIResponse(
+            responseCode = "308",
+            description =
+                    "The object exists and presigned downloads are enabled; follow the Location"
+                            + " header to download it",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URL from which the object can be downloaded",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")))
+    @APIResponse(
+            responseCode = "200",
+            description =
+                    "The object is streamed directly in the response body (presigned downloads"
+                            + " disabled)",
+            content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
     public RestResponse<Object> handleUnifiedLogStorageDownload(
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> decodedKey = helper.decodedKey(encodedKey);

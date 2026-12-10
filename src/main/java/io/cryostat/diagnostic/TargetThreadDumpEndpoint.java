@@ -36,6 +36,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
@@ -65,7 +66,7 @@ public class TargetThreadDumpEndpoint {
                             mediaType = MediaType.TEXT_PLAIN,
                             schema = @Schema(implementation = String.class, format = "uuid")))
     public String threadDump(
-            HttpServerResponse response,
+            @Context HttpServerResponse response,
             @RestPath String jvmId,
             @QueryParam("format") @DefaultValue(DiagnosticsHelper.DUMP_THREADS) String format) {
         log.tracev("Creating new thread dump request for target: {0}", jvmId);

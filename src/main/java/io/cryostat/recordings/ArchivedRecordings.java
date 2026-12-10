@@ -48,6 +48,7 @@ import io.vertx.core.http.HttpServerResponse;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -61,6 +62,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
@@ -101,6 +103,7 @@ public class ArchivedRecordings {
     @POST
     @Blocking
     @Path("/api/v5/recordings/uploads")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @PermissionsAllowed(value = "archivedrecordings:write", inclusive = true)
     @Operation(
             summary = "Upload a JFR binary file to archives",
@@ -136,6 +139,7 @@ public class ArchivedRecordings {
     @POST
     @Blocking
     @Path("/api/v5/recordings/{jvmId}")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:write"},
             inclusive = true)
@@ -424,6 +428,22 @@ public class ArchivedRecordings {
                     Get a download URL for an archived recording. The response will be an HTTP redirect with a Location
                     header pointing to the location where the client can download the recording JFR binary file.
                     """)
+    @APIResponse(
+            responseCode = "308",
+            description =
+                    "The object exists and presigned downloads are enabled; follow the Location"
+                            + " header to download it",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URL from which the object can be downloaded",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")))
+    @APIResponse(
+            responseCode = "200",
+            description =
+                    "The object is streamed directly in the response body (presigned downloads"
+                            + " disabled)",
+            content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
     public RestResponse<Object> handleStorageDownload(
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> pair = recordingHelper.decodedKey(encodedKey);

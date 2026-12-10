@@ -37,10 +37,12 @@ import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
@@ -91,7 +93,8 @@ public class TargetHeapDumpEndpoint {
                     @Content(
                             mediaType = MediaType.TEXT_PLAIN,
                             schema = @Schema(implementation = String.class, format = "uuid")))
-    public String heapDump(HttpServerResponse response, @RestPath String jvmId) {
+    @APIResponse(responseCode = "400", description = "Bad Request")
+    public String heapDump(@Context HttpServerResponse response, @RestPath String jvmId) {
         log.tracev("Initiating heap dump for target: {0}", jvmId);
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
         if (!target.isAgent()) {
@@ -114,6 +117,7 @@ public class TargetHeapDumpEndpoint {
     @PermissionsAllowed(value = "heapdumps:write", inclusive = true)
     @Blocking
     @POST
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     public void uploadHeapDump(
             @RestPath String jvmId,
             @Parameter(required = true) @RestForm("heapDump") FileUpload heapDump,
@@ -197,7 +201,9 @@ public class TargetHeapDumpEndpoint {
                             mediaType = MediaType.TEXT_PLAIN,
                             schema = @Schema(implementation = String.class, format = "uuid")))
     public Response analyzeHeapDump(
-            HttpServerResponse response, @RestPath String jvmId, @RestPath String heapDumpId) {
+            @Context HttpServerResponse response,
+            @RestPath String jvmId,
+            @RestPath String heapDumpId) {
         String key = DiagnosticsHelper.storageKey(jvmId, heapDumpId);
         storage.headObject(HeadObjectRequest.builder().bucket(heapDumpsBucket).key(key).build())
                 .sdkHttpResponse();

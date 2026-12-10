@@ -60,7 +60,11 @@ import org.eclipse.microprofile.faulttolerance.Bulkhead;
 import org.eclipse.microprofile.faulttolerance.Retry;
 import org.eclipse.microprofile.faulttolerance.Timeout;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestPath;
@@ -226,6 +230,18 @@ public class Credentials {
                     targets. Stored Credentials are stored in an encrypted keyring using symmetric encryption and an
                     encryption key configured on the Cryostat database.
                     """)
+    @APIResponse(
+            responseCode = "201",
+            description = "The Stored Credential was created",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URI of the newly created Stored Credential",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")),
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(implementation = Credential.class)))
     public RestResponse<Credential> create(
             @Context UriInfo uriInfo,
             @RestForm String matchExpression,

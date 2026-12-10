@@ -59,6 +59,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestForm;
@@ -108,6 +113,24 @@ public class CustomDiscovery {
                     associated with this target. The dryrun parameter can be used to perform this operation as a check,
                     to verify if such a target could be created (no connectUrl conflict and acceptable credentials).
                     """)
+    @APIResponse(
+            responseCode = "201",
+            description = "The target definition was created",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URI of the newly created target",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")),
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(implementation = Target.class)))
+    @APIResponse(
+            responseCode = "202",
+            description =
+                    "Dry run only: the target definition is acceptable. The body is the candidate"
+                            + " target, which was not persisted and so has no ID assigned.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON))
     public RestResponse<Target> create(
             @Context UriInfo uriInfo,
             TargetStub target,
@@ -132,6 +155,24 @@ public class CustomDiscovery {
                     operation as a check, to verify if such a target could be created (no connectUrl conflict and
                     acceptable credentials).
                     """)
+    @APIResponse(
+            responseCode = "201",
+            description = "The target definition was created",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URI of the newly created target",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")),
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(implementation = Target.class)))
+    @APIResponse(
+            responseCode = "202",
+            description =
+                    "Dry run only: the target definition is acceptable. The body is the candidate"
+                            + " target, which was not persisted and so has no ID assigned.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON))
     public RestResponse<Target> createForm(
             @Context UriInfo uriInfo,
             @RestForm URI connectUrl,

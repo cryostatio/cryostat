@@ -62,6 +62,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
@@ -120,6 +121,22 @@ public class ActiveRecordings {
                     format for that recording. The client can feed this data to other tooling which ingests the JFR
                     binary file format.
                     """)
+    @APIResponse(
+            responseCode = "308",
+            description =
+                    "The object exists and presigned downloads are enabled; follow the Location"
+                            + " header to download it",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URL from which the object can be downloaded",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")))
+    @APIResponse(
+            responseCode = "200",
+            description =
+                    "The object is streamed directly in the response body (presigned downloads"
+                            + " disabled)",
+            content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
     public RestResponse<InputStream> download(@RestPath String jvmId, @RestPath long remoteId)
             throws Exception {
         Target target = Target.getTargetByJvmId(jvmId).orElseThrow();
