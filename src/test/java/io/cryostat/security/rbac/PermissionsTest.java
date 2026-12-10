@@ -80,7 +80,7 @@ public class PermissionsTest extends AbstractTransactionalTestBase {
         Response response =
                 given().basePath("/")
                         .when()
-                        .get("/api/beta/auth/permissions")
+                        .get("/api/v5/auth/permissions")
                         .then()
                         .extract()
                         .response();
@@ -102,7 +102,7 @@ public class PermissionsTest extends AbstractTransactionalTestBase {
                 given().basePath("/")
                         .formParam("permission", "targets:read")
                         .when()
-                        .post("/api/beta/auth/check")
+                        .post("/api/v5/auth/check")
                         .then()
                         .extract()
                         .response();
@@ -115,7 +115,7 @@ public class PermissionsTest extends AbstractTransactionalTestBase {
         Response response =
                 given().basePath("/")
                         .when()
-                        .post("/api/beta/auth/mapping")
+                        .post("/api/v5/auth/mapping")
                         .then()
                         .extract()
                         .response();

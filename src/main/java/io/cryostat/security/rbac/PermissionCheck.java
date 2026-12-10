@@ -39,7 +39,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestForm;
 
-@Path("api/beta/auth")
+@Path("/api/v5/auth")
 public class PermissionCheck {
 
     @Inject SsarAuthorizer ssarAuthorizer;

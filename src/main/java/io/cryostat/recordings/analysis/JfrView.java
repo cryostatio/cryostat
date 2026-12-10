@@ -55,7 +55,7 @@ import org.jboss.resteasy.reactive.RestQuery;
  * reachable via {@code --add-exports jdk.jfr/jdk.jfr.internal.query=ALL-UNNAMED} and {@code
  * --add-exports jdk.jfr/jdk.jfr.internal.util=ALL-UNNAMED}.
  */
-@jakarta.ws.rs.Path("/api/beta/targets/{jvmId}/recordings/{filename}")
+@jakarta.ws.rs.Path("/api/v5/targets/{jvmId}/recordings/{filename}")
 public class JfrView {
 
     @Inject AnalysisCache cache;

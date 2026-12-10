@@ -30,9 +30,8 @@ import org.junit.jupiter.api.Test;
 public abstract class AbstractJfrViewTest {
 
     private static final String RECORDING_FILENAME = "analytics-sample.jfr";
-    private static final String VIEW_PATH = "/api/beta/targets/{jvmId}/recordings/{filename}/view";
-    private static final String VIEWS_PATH =
-            "/api/beta/targets/{jvmId}/recordings/{filename}/views";
+    private static final String VIEW_PATH = "/api/v5/targets/{jvmId}/recordings/{filename}/view";
+    private static final String VIEWS_PATH = "/api/v5/targets/{jvmId}/recordings/{filename}/views";
 
     @BeforeEach
     void setupRecording() throws Exception {
