@@ -34,9 +34,9 @@ public class AgentAsyncProfilerUnavailableTest extends AgentTestBase {
     void testStatusIsServiceUnavailableWhenAsyncProfilerNotLoaded() {
         given().log()
                 .all()
-                .pathParams("targetId", target.id())
+                .pathParams("jvmId", target.jvmId())
                 .when()
-                .get("/api/beta/targets/{targetId}/async-profiler/status")
+                .get("/api/v5/targets/{jvmId}/async-profiler/status")
                 .then()
                 .log()
                 .all()

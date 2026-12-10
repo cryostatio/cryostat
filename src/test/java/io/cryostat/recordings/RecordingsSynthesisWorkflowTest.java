@@ -248,7 +248,7 @@ public class RecordingsSynthesisWorkflowTest extends AbstractTransactionalTestBa
             request = request.queryParam("deleteCandidates", deleteCandidates);
         }
         return request.when()
-                .post("/api/beta/recording_synthesis/{jvmId}", selfJvmId)
+                .post("/api/v5/targets/{jvmId}/recordings/synthesis", selfJvmId)
                 .then()
                 .assertThat()
                 .statusCode(202)
