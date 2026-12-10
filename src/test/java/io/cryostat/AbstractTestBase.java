@@ -195,6 +195,7 @@ public abstract class AbstractTestBase {
                           }
                           %s
                         }
+                        %s
                       }
                     }
                   }
@@ -210,7 +211,27 @@ public abstract class AbstractTestBase {
                   }
                 }
                 """;
-        return String.format(query, storageEnabled ? archivesFragment : "");
+        String diagnosticsFragment =
+                """
+                    threadDumps {
+                      data {
+                        doDelete {
+                          threadDumpId
+                        }
+                      }
+                    }
+                    heapDumps {
+                      data {
+                        doDelete {
+                          heapDumpId
+                        }
+                      }
+                    }
+                """;
+        return String.format(
+                query,
+                storageEnabled ? archivesFragment : "",
+                storageEnabled ? diagnosticsFragment : "");
     }
 
     private boolean bucketExists(String bucket) {
