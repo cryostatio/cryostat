@@ -158,11 +158,25 @@ class Health {
                                 safeGet(dashboardAvailable),
                                 dashboardExternalURL
                                         .or(() -> dashboardURL)
-                                        .map(URI::create)
+                                        .flatMap(this::parseUri)
                                         .orElse(null)),
                         new InternalService(
                                 datasourceURL.isPresent(), safeGet(datasourceAvailable)),
                         new InternalService(reportsConfigured, safeGet(reportsAvailable))));
+    }
+
+    /**
+     * Parse a configured dashboard link, which may be an absolute URL or a relative reference such
+     * as {@code /grafana/}. A link which cannot be parsed is omitted from the health response
+     * rather than failing the whole request.
+     */
+    private Optional<URI> parseUri(String uri) {
+        try {
+            return Optional.of(URI.create(uri));
+        } catch (IllegalArgumentException e) {
+            logger.warnv(e, "Invalid dashboard URL configured: {0}", uri);
+            return Optional.empty();
+        }
     }
 
     private void checkUri(
@@ -207,7 +221,8 @@ class Health {
     record ExternalService(
             @Schema(required = true) boolean configured,
             @Schema(required = true) boolean available,
-            URI url) {}
+            // the configured link may be a relative reference such as "/grafana/"
+            @Schema(format = "uri-reference") URI url) {}
 
     static record Services(
             @NotNull ExternalService dashboard,
