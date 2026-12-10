@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -58,6 +59,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestForm;
@@ -93,10 +99,10 @@ public class CustomDiscovery {
 
     @Blocking
     @POST
-    @Path("/api/v4/targets")
+    @Path("/api/v5/targets")
     @Consumes(MediaType.APPLICATION_JSON)
     @PermissionsAllowed(
-            value = {"targets:read", "targets:write"},
+            value = {"targets:read", "targets:write", "customtargets:write"},
             inclusive = true)
     @Operation(
             summary = "Create a target definition",
@@ -107,6 +113,24 @@ public class CustomDiscovery {
                     associated with this target. The dryrun parameter can be used to perform this operation as a check,
                     to verify if such a target could be created (no connectUrl conflict and acceptable credentials).
                     """)
+    @APIResponse(
+            responseCode = "201",
+            description = "The target definition was created",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URI of the newly created target",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")),
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(implementation = Target.class)))
+    @APIResponse(
+            responseCode = "202",
+            description =
+                    "Dry run only: the target definition is acceptable. The body is the candidate"
+                            + " target, which was not persisted and so has no ID assigned.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON))
     public RestResponse<Target> create(
             @Context UriInfo uriInfo,
             TargetStub target,
@@ -117,10 +141,10 @@ public class CustomDiscovery {
 
     @Blocking
     @POST
-    @Path("/api/v4/targets")
+    @Path("/api/v5/targets")
     @Consumes({MediaType.MULTIPART_FORM_DATA, MediaType.APPLICATION_FORM_URLENCODED})
     @PermissionsAllowed(
-            value = {"targets:read", "targets:write"},
+            value = {"targets:read", "targets:write", "customtargets:write"},
             inclusive = true)
     @Operation(
             summary = "Create a target definition",
@@ -131,6 +155,24 @@ public class CustomDiscovery {
                     operation as a check, to verify if such a target could be created (no connectUrl conflict and
                     acceptable credentials).
                     """)
+    @APIResponse(
+            responseCode = "201",
+            description = "The target definition was created",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URI of the newly created target",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")),
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(implementation = Target.class)))
+    @APIResponse(
+            responseCode = "202",
+            description =
+                    "Dry run only: the target definition is acceptable. The body is the candidate"
+                            + " target, which was not persisted and so has no ID assigned.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON))
     public RestResponse<Target> createForm(
             @Context UriInfo uriInfo,
             @RestForm URI connectUrl,
@@ -231,7 +273,7 @@ public class CustomDiscovery {
 
                                 return ResponseBuilder.<Target>created(
                                                 uriInfo.getAbsolutePathBuilder()
-                                                        .path(Long.toString(target.id))
+                                                        .path(target.id.toString())
                                                         .build())
                                         .entity(target)
                                         .build();
@@ -250,27 +292,46 @@ public class CustomDiscovery {
 
     @Transactional
     @DELETE
-    @Path("/api/v4/targets/{id}")
-    @PermissionsAllowed(value = "targets:delete", inclusive = true)
+    @Path("/api/v5/targets/{jvmId}")
+    @PermissionsAllowed(
+            value = {"customtargets:delete", "targets:delete"},
+            inclusive = true)
     @Operation(
-            summary = "Delete the specified target",
+            summary = "Delete a custom target by JVM ID",
             description =
                     """
-                    Delete the specified target by ID. Only allows deletion of targets that were defined by the same
-                    Custom Target discovery API. Other targets must be removed by the discovery mechanisms which
-                    discovered them.
+                    Delete a custom target definition by its JVM ID. Only allows deletion of targets that were defined by the
+                    Custom Target API. Other targets must be removed by the discovery mechanisms which discovered them.
                     """)
-    public void delete(@RestPath long id) throws URISyntaxException {
-        Target target = Target.find("id", id).singleResult();
+    public void delete(@RestPath String jvmId) throws URISyntaxException {
         DiscoveryNode realm = DiscoveryNode.getRealm(REALM).orElseThrow();
         realm = entityManager.find(DiscoveryNode.class, realm.id, LockModeType.PESSIMISTIC_WRITE);
-        boolean withinRealm = realm.children.remove(target.discoveryNode);
-        if (!withinRealm) {
-            throw new BadRequestException();
+
+        List<Target> targets = findAndRemoveCustomTargetsByJvmId(realm, jvmId);
+        if (targets.isEmpty()) {
+            throw new BadRequestException("Custom target with JVM ID not found");
         }
-        target.discoveryNode.parent = null;
+
         realm.persist();
-        target.delete();
+        targets.forEach(Target::delete);
+    }
+
+    private List<Target> findAndRemoveCustomTargetsByJvmId(DiscoveryNode realmNode, String jvmId) {
+        List<Target> found = new ArrayList<>();
+        removeTargetsFromSubtree(realmNode, jvmId, found);
+        return found;
+    }
+
+    private void removeTargetsFromSubtree(DiscoveryNode node, String jvmId, List<Target> found) {
+        for (DiscoveryNode child : new ArrayList<>(node.children)) {
+            if (child.target != null && jvmId.equals(child.target.jvmId)) {
+                node.children.remove(child);
+                child.parent = null;
+                found.add(child.target);
+            }
+
+            removeTargetsFromSubtree(child, jvmId, found);
+        }
     }
 
     private URI sanitizeConnectUrl(String in) throws URISyntaxException, MalformedURLException {

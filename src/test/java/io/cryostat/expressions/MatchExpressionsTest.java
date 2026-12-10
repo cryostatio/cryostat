@@ -18,6 +18,7 @@ package io.cryostat.expressions;
 import static io.restassured.RestAssured.given;
 
 import java.util.List;
+import java.util.UUID;
 
 import io.cryostat.AbstractTransactionalTestBase;
 
@@ -80,12 +81,14 @@ public class MatchExpressionsTest extends AbstractTransactionalTestBase {
                 "this is garbage | 400 | false",
                 "target.alias == 'selftest' | 200 | true",
                 "target.alias == '' | 200 | false",
+                "target.id.size() == 36 | 200 | true",
+                "target.id == '' | 200 | false",
                 "jfrEventTypeIds(target).exists(x, x.contains('jdk')) | 200 | true",
                 "jfrEventTypeIds(target).exists(t, t.contains('nonsense')) | 200 | false",
                 "jfrEventTypeIds(target).exists(x, t.contains('wrong binding')) | 400 | false",
             })
     public void testExpressionTest(String expr, int status, boolean expectTargets) {
-        int id = defineSelfCustomTarget();
+        UUID id = defineSelfCustomTarget();
 
         var body = new JsonObject();
         body.put("matchExpression", expr);

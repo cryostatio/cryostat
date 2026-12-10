@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
@@ -261,7 +262,7 @@ public class MatchExpressionEvaluator {
      * expression-relevant fields exposed, connection URI exposed as a String, etc.
      */
     private static record SimplifiedTarget(
-            long id,
+            String id,
             boolean agent,
             String connectUrl,
             String alias,
@@ -282,7 +283,7 @@ public class MatchExpressionEvaluator {
         static SimplifiedTarget from(Target target) {
             Objects.requireNonNull(target);
             return new SimplifiedTarget(
-                    target.id,
+                    target.id != null ? target.id.toString() : null,
                     target.isAgent(),
                     target.connectUrl.toString(),
                     target.alias,
@@ -330,7 +331,7 @@ public class MatchExpressionEvaluator {
             // "synthetic" target instance which does not need to be persisted, as it will only be
             // used to establish this connection for the JFR Event Type query
             Target target = new Target();
-            target.id = st.id;
+            target.id = st.id() != null ? UUID.fromString(st.id()) : null;
             target.jvmId = st.jvmId;
             target.connectUrl = URI.create(st.connectUrl);
             target.alias = st.alias;

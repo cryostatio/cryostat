@@ -30,9 +30,8 @@ import org.junit.jupiter.api.Test;
 public abstract class AbstractJfrViewTest {
 
     private static final String RECORDING_FILENAME = "analytics-sample.jfr";
-    private static final String VIEW_PATH = "/api/beta/targets/{jvmId}/recordings/{filename}/view";
-    private static final String VIEWS_PATH =
-            "/api/beta/targets/{jvmId}/recordings/{filename}/views";
+    private static final String VIEW_PATH = "/api/v5/targets/{jvmId}/recordings/{filename}/view";
+    private static final String VIEWS_PATH = "/api/v5/targets/{jvmId}/recordings/{filename}/views";
 
     @BeforeEach
     void setupRecording() throws Exception {
@@ -46,12 +45,16 @@ public abstract class AbstractJfrViewTest {
 
         given().contentType(ContentType.MULTIPART)
                 .multiPart("recording", recordingFile, "application/octet-stream")
-                .post("/api/v4/recordings");
+                .post("/api/v5/recordings/uploads")
+                .then()
+                .assertThat()
+                .statusCode(Matchers.lessThan(300));
     }
 
     @AfterEach
     void cleanupRecording() {
-        given().pathParam("filename", RECORDING_FILENAME).delete("/api/v4/recordings/{filename}");
+        given().pathParams("jvmId", "uploads", "filename", RECORDING_FILENAME)
+                .delete("/api/v5/recordings/{jvmId}/{filename}");
     }
 
     @Test

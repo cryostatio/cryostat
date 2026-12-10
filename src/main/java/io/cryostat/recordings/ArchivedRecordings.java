@@ -48,6 +48,7 @@ import io.vertx.core.http.HttpServerResponse;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -61,6 +62,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.headers.Header;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
@@ -98,25 +100,10 @@ public class ArchivedRecordings {
     @ConfigProperty(name = ConfigProperties.STORAGE_EXT_URL)
     Optional<String> externalStorageUrl;
 
-    @GET
-    @Blocking
-    @Path("/api/v4/recordings")
-    @PermissionsAllowed(
-            value = {"archivedrecordings:read"},
-            inclusive = true)
-    @Operation(
-            summary = "List all archived recordings",
-            description =
-                    """
-                    List all archived recordings from all targets, including (re-)uploaded files.
-                    """)
-    public List<ArchivedRecording> listArchivesV4() {
-        return recordingHelper.listArchivedRecordings();
-    }
-
     @POST
     @Blocking
-    @Path("/api/v4/recordings")
+    @Path("/api/v5/recordings/uploads")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @PermissionsAllowed(value = "archivedrecordings:write", inclusive = true)
     @Operation(
             summary = "Upload a JFR binary file to archives",
@@ -145,14 +132,14 @@ public class ArchivedRecordings {
             throws Exception {
         Map<String, String> labels = FormLabels.parse(rawLabels);
         labels.put("jvmId", "uploads");
-        labels.put("connectUrl", "uploads");
         Metadata metadata = new Metadata(labels);
         return doUpload(recording, metadata, "uploads");
     }
 
     @POST
     @Blocking
-    @Path("/api/beta/recordings/{jvmId}")
+    @Path("/api/v5/recordings/{jvmId}")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:write"},
             inclusive = true)
@@ -243,7 +230,7 @@ public class ArchivedRecordings {
         doUpload(recording, metadata, id);
     }
 
-    private Optional<Long> resolveActiveRecordingId(String jvmId, Map<String, String> labels) {
+    private Optional<UUID> resolveActiveRecordingId(String jvmId, Map<String, String> labels) {
         String sourceRecordingId = labels.get(RecordingHelper.SOURCE_RECORDING_ID_LABEL);
         if (StringUtils.isBlank(sourceRecordingId)) {
             logger.warnv(
@@ -281,59 +268,17 @@ public class ArchivedRecordings {
         return Optional.of(recording.get().id);
     }
 
-    @GET
-    @Blocking
-    @Path("/api/beta/recordings/{jvmId}")
-    @PermissionsAllowed(
-            value = {"targets:read", "archivedrecordings:read"},
-            inclusive = true)
-    @Operation(summary = "List archived recordings belonging to the specified target")
-    public List<ArchivedRecording> agentGet(@Parameter(required = true) @RestPath String jvmId) {
-        var result = new ArrayList<ArchivedRecording>();
-        recordingHelper
-                .listArchivedRecordingObjects(jvmId)
-                .forEach(
-                        item -> {
-                            String objectName = item.key().strip();
-                            String filename = objectName.split("/", 2)[1];
-                            Metadata metadata =
-                                    recordingHelper
-                                            .getArchivedRecordingMetadata(jvmId, filename)
-                                            .orElseGet(Metadata::empty);
-                            result.add(
-                                    new ArchivedRecording(
-                                            jvmId,
-                                            filename,
-                                            recordingHelper.downloadUrl(jvmId, filename),
-                                            recordingHelper.reportUrl(jvmId, filename),
-                                            metadata,
-                                            item.size(),
-                                            item.lastModified().getEpochSecond()));
-                        });
-        return result;
-    }
-
     @DELETE
     @Blocking
-    @Path("/api/beta/recordings/{connectUrl}/{filename}")
+    @Path("/api/v5/recordings/{jvmId}/{filename}")
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:delete"},
             inclusive = true)
     @Operation(summary = "Delete an archived recording belonging to the specified target")
-    public void agentDelete(
-            @Parameter(
-                            required = true,
-                            description = "the connection URL associated with the target")
-                    @RestPath
-                    String connectUrl,
+    public void delete(
+            @Parameter(required = true, description = "the target JVM ID") @RestPath String jvmId,
             @Parameter(required = true) @RestPath String filename)
             throws Exception {
-        String jvmId;
-        if ("uploads".equals(connectUrl)) {
-            jvmId = "uploads";
-        } else {
-            jvmId = Target.getTargetByConnectUrl(URI.create(connectUrl)).jvmId;
-        }
         if (!recordingHelper.listArchivedRecordingObjects(jvmId).stream()
                 .map(item -> item.key().strip().split("/", 2)[1])
                 .anyMatch(fn -> Objects.equals(fn, filename))) {
@@ -360,24 +305,14 @@ public class ArchivedRecordings {
                 archivedRecording.metadata().labels());
     }
 
-    @DELETE
-    @Blocking
-    @Path("/api/v4/recordings/{filename}")
-    @PermissionsAllowed(value = "archivedrecordings:delete", inclusive = true)
-    @Operation(deprecated = true, summary = "Delete an archived recording by filename")
-    public void delete(@RestPath String filename) throws Exception {
-        // TODO scan all prefixes for matching filename? This is an old v1 API problem.
-        recordingHelper.deleteArchivedRecording("uploads", filename);
-    }
-
     @GET
     @Blocking
-    @Path("/api/beta/fs/recordings")
+    @Path("/api/v5/recordings")
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:read"},
             inclusive = true)
     @Operation(summary = "List all archived recordings grouped by target")
-    public Collection<ArchivedRecordingDirectory> listFsArchives() {
+    public Collection<ArchivedRecordingDirectory> listArchives() {
         var map = new HashMap<String, ArchivedRecordingDirectory>();
         recordingHelper
                 .listArchivedRecordingObjects()
@@ -393,14 +328,12 @@ public class ArchivedRecordings {
                                             .getArchivedRecordingMetadata(jvmId, filename)
                                             .orElseGet(Metadata::empty);
 
-                            String connectUrl =
-                                    metadata.labels().computeIfAbsent("connectUrl", k -> jvmId);
                             var dir =
                                     map.computeIfAbsent(
                                             jvmId,
                                             id ->
                                                     new ArchivedRecordingDirectory(
-                                                            connectUrl, id, new ArrayList<>()));
+                                                            id, new ArrayList<>()));
                             dir.recordings.add(
                                     new ArchivedRecording(
                                             jvmId,
@@ -416,33 +349,25 @@ public class ArchivedRecordings {
 
     @GET
     @Blocking
-    @Path("/api/beta/fs/recordings/{jvmId}")
+    @Path("/api/v5/recordings/{jvmId}")
     @PermissionsAllowed(
             value = {"targets:read", "archivedrecordings:read"},
             inclusive = true)
-    @Operation(summary = "List all archived recordings belonging to the specified target")
-    public Collection<ArchivedRecordingDirectory> listFsArchives(@RestPath String jvmId) {
-        var map = new HashMap<String, ArchivedRecordingDirectory>();
+    @Operation(summary = "List archived recordings belonging to the specified target")
+    public List<ArchivedRecording> getTargetRecordings(
+            @Parameter(required = true) @RestPath String jvmId) {
+        var result = new ArrayList<ArchivedRecording>();
         recordingHelper
                 .listArchivedRecordingObjects(jvmId)
                 .forEach(
                         item -> {
-                            String filename = item.key().strip().replace(jvmId + "/", "");
-
+                            String objectName = item.key().strip();
+                            String filename = objectName.split("/", 2)[1];
                             Metadata metadata =
                                     recordingHelper
                                             .getArchivedRecordingMetadata(jvmId, filename)
                                             .orElseGet(Metadata::empty);
-
-                            String connectUrl =
-                                    metadata.labels().computeIfAbsent("connectUrl", k -> jvmId);
-                            var dir =
-                                    map.computeIfAbsent(
-                                            jvmId,
-                                            id ->
-                                                    new ArchivedRecordingDirectory(
-                                                            connectUrl, id, new ArrayList<>()));
-                            dir.recordings.add(
+                            result.add(
                                     new ArchivedRecording(
                                             jvmId,
                                             filename,
@@ -452,24 +377,12 @@ public class ArchivedRecordings {
                                             item.size(),
                                             item.lastModified().getEpochSecond()));
                         });
-        return map.values();
-    }
-
-    @DELETE
-    @Blocking
-    @Path("/api/beta/fs/recordings/{jvmId}/{filename}")
-    @PermissionsAllowed(
-            value = {"targets:read", "archivedrecordings:delete"},
-            inclusive = true)
-    @Operation(summary = "Delete an archived recording by name belonging to the specified target")
-    public void deleteArchivedRecording(@RestPath String jvmId, @RestPath String filename)
-            throws Exception {
-        recordingHelper.deleteArchivedRecording(jvmId, filename);
+        return result;
     }
 
     @POST
     @Blocking
-    @Path("/api/v4/grafana/{encodedKey}")
+    @Path("/api/v5/grafana/{encodedKey}")
     @PermissionsAllowed(value = "archivedrecordings:read", inclusive = true)
     @Operation(
             summary = "Upload an archived recording to Grafana for online analysis",
@@ -506,7 +419,7 @@ public class ArchivedRecordings {
 
     @GET
     @Blocking
-    @Path("/api/v4/download/{encodedKey}")
+    @Path("/api/v5/download/{encodedKey}")
     @PermissionsAllowed(value = "archivedrecordings:read", inclusive = true)
     @Operation(
             summary = "Get a download URL for an archived recording",
@@ -515,6 +428,22 @@ public class ArchivedRecordings {
                     Get a download URL for an archived recording. The response will be an HTTP redirect with a Location
                     header pointing to the location where the client can download the recording JFR binary file.
                     """)
+    @APIResponse(
+            responseCode = "308",
+            description =
+                    "The object exists and presigned downloads are enabled; follow the Location"
+                            + " header to download it",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "URL from which the object can be downloaded",
+                            schema = @Schema(type = SchemaType.STRING, format = "uri")))
+    @APIResponse(
+            responseCode = "200",
+            description =
+                    "The object is streamed directly in the response body (presigned downloads"
+                            + " disabled)",
+            content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
     public RestResponse<Object> handleStorageDownload(
             @RestPath String encodedKey, @RestQuery String filename) throws URISyntaxException {
         Pair<String, String> pair = recordingHelper.decodedKey(encodedKey);
@@ -584,11 +513,8 @@ public class ArchivedRecordings {
 
     @SuppressFBWarnings("EI_EXPOSE_REP")
     public record ArchivedRecordingDirectory(
-            @NotNull String connectUrl,
-            @NotNull String jvmId,
-            @NotNull List<ArchivedRecording> recordings) {
+            @NotNull String jvmId, @NotNull List<ArchivedRecording> recordings) {
         public ArchivedRecordingDirectory {
-            Objects.requireNonNull(connectUrl);
             Objects.requireNonNull(jvmId);
             if (recordings == null) {
                 recordings = Collections.emptyList();
