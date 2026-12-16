@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -172,6 +173,21 @@ public class RecordingHelper {
     public static final String START_TIME_LABEL = "startTime";
     public static final String DURATION_LABEL = "duration";
 
+    // Labels Cryostat itself attaches when a recording is archived. These are
+    // kept first when the label count has to be capped (see
+    // ConfigProperties.STORAGE_METADATA_MAX_LABELS), since other labels are
+    // user-supplied and the archived recording is identified by these.
+    static final List<String> ARCHIVE_PRIORITY_LABELS =
+            List.of(
+                    "connectUrl",
+                    "jvmId",
+                    START_TIME_LABEL,
+                    DURATION_LABEL,
+                    ACTIVE_RECORDING_ID_LABEL,
+                    SOURCE_RECORDING_ID_LABEL,
+                    "template.name",
+                    "template.type");
+
     @Inject S3Client storage;
     @Inject S3TransferManager transferManager;
     final ExecutorService partUploader = Executors.newVirtualThreadPerTaskExecutor();
@@ -201,6 +217,9 @@ public class RecordingHelper {
 
     @ConfigProperty(name = ConfigProperties.STORAGE_METADATA_ARCHIVES_STORAGE_MODE)
     String metadataStorageMode;
+
+    @ConfigProperty(name = ConfigProperties.STORAGE_METADATA_MAX_LABELS)
+    int metadataMaxLabels;
 
     @ConfigProperty(name = ConfigProperties.AWS_BUCKET_NAME_ARCHIVES)
     String archiveBucket;
@@ -1458,11 +1477,55 @@ public class RecordingHelper {
     }
 
     // Metadata
+
+    /**
+     * Caps a label map at {@code maxLabels} entries, keeping Cryostat's own archive labels (see
+     * {@link #ARCHIVE_PRIORITY_LABELS}) first and then the remaining labels in key order, so the
+     * result is deterministic. A non-positive {@code maxLabels} disables the cap. This keeps
+     * archiving from failing outright when the object storage provider rejects more tags than its
+     * limit (S3 allows at most 10 object tags).
+     */
+    static Map<String, String> capMetadataLabels(Map<String, String> labels, int maxLabels) {
+        if (maxLabels <= 0 || labels.size() <= maxLabels) {
+            return labels;
+        }
+        var capped = new LinkedHashMap<String, String>();
+        for (String key : ARCHIVE_PRIORITY_LABELS) {
+            if (capped.size() >= maxLabels) {
+                break;
+            }
+            if (labels.containsKey(key)) {
+                capped.put(key, labels.get(key));
+            }
+        }
+        labels.keySet().stream()
+                .sorted()
+                .forEach(
+                        key -> {
+                            if (capped.size() < maxLabels) {
+                                capped.putIfAbsent(key, labels.get(key));
+                            }
+                        });
+        return capped;
+    }
+
     Tagging createMetadataTagging(Metadata metadata) {
         // TODO attach other metadata than labels somehow. Prefixed keys to create partitioning?
+        Map<String, String> labels = capMetadataLabels(metadata.labels(), metadataMaxLabels);
+        if (labels.size() < metadata.labels().size()) {
+            var dropped = new HashSet<>(metadata.labels().keySet());
+            dropped.removeAll(labels.keySet());
+            logger.warnv(
+                    "Dropping {0} metadata label(s) {1} to stay within the configured limit"
+                            + " {2}={3}",
+                    dropped.size(),
+                    dropped,
+                    ConfigProperties.STORAGE_METADATA_MAX_LABELS,
+                    metadataMaxLabels);
+        }
         var tags = new ArrayList<Tag>();
         tags.addAll(
-                metadata.labels().entrySet().stream()
+                labels.entrySet().stream()
                         .map(
                                 e ->
                                         Tag.builder()
@@ -1496,6 +1559,32 @@ public class RecordingHelper {
 
     public ActiveRecording updateRecordingMetadata(
             long recordingId, Map<String, String> newLabels) {
+        if (storageMode() == ArchivedRecordingMetadataService.StorageMode.TAGGING
+                && metadataMaxLabels > 0) {
+            // Archiving attaches Cryostat's own labels on top of these, and the
+            // object storage provider may reject the recording if the total
+            // exceeds its tag limit, so reject the update up front instead of
+            // letting the archive fail later.
+            var effectiveKeys = new HashSet<>(newLabels.keySet());
+            effectiveKeys.addAll(
+                    List.of(
+                            "connectUrl",
+                            "jvmId",
+                            START_TIME_LABEL,
+                            DURATION_LABEL,
+                            ACTIVE_RECORDING_ID_LABEL));
+            if (effectiveKeys.size() > metadataMaxLabels) {
+                throw new BadRequestException(
+                        String.format(
+                                "Too many metadata labels: %d labels plus the labels Cryostat"
+                                        + " adds when archiving would exceed the configured limit"
+                                        + " %s=%d. Remove %d label(s) or raise the limit.",
+                                newLabels.size(),
+                                ConfigProperties.STORAGE_METADATA_MAX_LABELS,
+                                metadataMaxLabels,
+                                effectiveKeys.size() - metadataMaxLabels));
+            }
+        }
         return QuarkusTransaction.joiningExisting()
                 .call(
                         () -> {
@@ -1768,6 +1857,17 @@ public class RecordingHelper {
 
         switch (storageMode()) {
             case TAGGING:
+                if (metadataMaxLabels > 0 && updatedLabels.size() > metadataMaxLabels) {
+                    throw new BadRequestException(
+                            String.format(
+                                    "Too many metadata labels: %d labels would exceed the"
+                                            + " configured limit %s=%d. Remove %d label(s) or"
+                                            + " raise the limit.",
+                                    updatedLabels.size(),
+                                    ConfigProperties.STORAGE_METADATA_MAX_LABELS,
+                                    metadataMaxLabels,
+                                    updatedLabels.size() - metadataMaxLabels));
+                }
                 Tagging tagging = createMetadataTagging(updatedMetadata);
                 storage.putObjectTagging(
                         PutObjectTaggingRequest.builder()
