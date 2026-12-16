@@ -23,6 +23,7 @@ public class ConfigProperties {
             "cryostat.external-recordings.autoanalyze";
 
     public static final String STORAGE_METADATA_STORAGE_MODE = "storage.metadata.storage-mode";
+    public static final String STORAGE_METADATA_MAX_LABELS = "storage.metadata.max-labels";
     public static final String STORAGE_METADATA_ARCHIVES_STORAGE_MODE =
             "storage.metadata.archives.storage-mode";
     public static final String STORAGE_METADATA_EVENT_TEMPLATES_STORAGE_MODE =
